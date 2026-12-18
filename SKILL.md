@@ -85,9 +85,9 @@ python3 scripts/analyze_audio.py --input voice.mp3 --prepare-out work/voice_read
 
 Напиши один плотный английский промпт (**1500–2450 символов**; кириллица используется только внутри кавычек для экранных титров вроде `'ГОЛОС'`, `'ФОТО'`), строго соблюдая **8 железных правил Muse Video 2**:
 
-1. **Управление речью (зависит от режима):**
-   - **Режим 1 (БЕЗ `@Audio1`, 10–20 с):** явно пропиши язык, спокойный темп и **точный русский текст в кавычках**:
-     `He/She speaks clearly and naturally in Russian (calm confident voice, crystal clear articulation, steady unhurried pace, zero background music, zero sound effects, zero subtitles), saying verbatim: "Ваш точный русский текст..." Clean studio silence after speech ends.`
+1. **Управление речью, ударениями и интонацией (зависит от режима):**
+   - **Режим 1 (БЕЗ `@Audio1`, 10–30 с):** явно пропиши язык, живую интонацию, паузы по знакам препинания и **точный русский текст в кавычках** (для спорных слов выделяй ударную гласную заглавной буквой, например `ГермЕс`, `замОк`, `архитЕктор`, и расставляй запятые/тире/вопросительные знаки для интонации):
+     `He/She speaks clearly and expressively in Russian (natural confident intonation, accurate Russian word stress, crisp pauses at commas and em-dashes, rising tone on questions, warm authoritative emphasis, zero background music, zero sound effects, zero subtitles), saying verbatim: "Ваш точный русский текст, с запятыми — и паузами!" Clean studio silence after speech ends.`
      *(Последнюю строку `Keep the original voice... @Audio1` в Режиме 1 НЕ писать!)*
    - **Режим 2 (С `@Audio1`, куски `≤ 10 с`):** в самом начале промпта закрепи блок:
      `@Audio1 is the immutable master clock. Preserve the complete Russian monologue at original speed, every word, syllable and pause intact. Never skip, repeat, compress or accelerate speech. No background music, no sound effects.`
