@@ -46,13 +46,16 @@ description: "Полноценный конвейер создания верт�
 
 ## Необходимое окружение (проверить перед стартом)
 
-1. Установлены системные утилиты: `python3` (3.9+), `ffmpeg`, `gh` (GitHub CLI для автозагрузки фото/аудио на SCAPI через `raw.githubusercontent.com`). Внешние Python-пакеты (`pip install`) **не требуются** — все скрипты написаны на стандартной библиотеке Python.
-2. Файл `.env` (скопирован из `.env.example` в папку скилла или рабочую папку проекта; права `chmod 600 .env`, никогда не коммитить в Git и не печатать ключи в чат!):
-   - **`SCAPI_API_KEY` (ОСНОВНОЙ №1)** — ключ из кабинета **SCAPI** (`https://api.scapi.net/user/key`), тариф **`¥0.10/с`** (`4–30 с`, `1:1` звук `@Audio1`, `first/last_frame`, скорость 1.5–4 мин). При необходимости на macOS: `SCAPI_PROXY=http://127.0.0.1:7897`.
-   - `IOOAI_API_KEY` (запасной №2) — ключ из кабинета **IOOAI** (`https://console.iooai.cn`), фикс **`¥2.50`** за 4–20 с (встроенный upload).
-   - `BOYESIR_API_KEY` (запасной №3) — ключ из кабинета **Boyesir** (`https://boyesir.com`), фикс **`¥4.50`** за 4–20 с.
-   - Опционально для Режима B (длинные 15–30 с клипы текстом без `@Audio1`): `ELEVENLABS_API_KEY` и `ELEVENLABS_VOICE_ID` (`eleven_voice_changer_v2`, 48 kHz).
-   - Подробная инструкция по кабинетам, пополнению и загрузке через GitHub — в `docs/provider-guide.md`.
+1. Установлены системные утилиты: `python3` (3.9+) и `ffmpeg`. **`gh` (GitHub CLI) НЕ нужен!** Внешние Python-пакеты (`pip install`) **не требуются** — все скрипты написаны на стандартной библиотеке Python.
+2. Запусти единую самопроверку **`python3 scripts/doctor.py`** (проверит `ffmpeg`, ключи без их утечки, живую доступность всех 3 шлюзов, актуальный `muse-Video-2.0*` slug на IOOAI и zero-GitHub загрузку `freeimage.host` / `filebin.net` с проверкой `Content-Type ≠ text/html`).
+3. Файл `.env` (скопирован из `.env.example`; права `chmod 600 .env`, никогда не коммитить и не печатать ключи!):
+   - `SCAPI_NO_GITHUB=1` (**по умолчанию!** — фото → `freeimage.host / iili.io`, аудио/видео → `filebin.net / S3 Location:`; GitHub Raw включается только явно флагом `--use-github`).
+   - `DEFAULT_PROVIDER=auto` (**порядок failover: `SCAPI → Boyesir → IOOAI`**, включая авто-переключение при `status=0` на SCAPI > 8 минут с сохранением `scapi_stalled_task_id` в `.ledger.json`).
+   - **`SCAPI_API_KEY` (№1)** — `https://api.scapi.net` (пополнять `Account balance`, НЕ VIP!; **ключ БЕЗ `Bearer `** — скрипт сам страхует, срезая случайный `Bearer `). При TLS-обрывах на macOS: `SCAPI_PROXY=http://127.0.0.1:7897`.
+   - **`BOYESIR_API_KEY` (№2 failover)** — `https://boyesir.com` (группа `default 1x`, фикс `¥4.50` за 4–20 с; при ошибке переводчика кириллицы `外语提示词翻译服务暂时不可用` писать **100% EN промпт + русский `@Audio1 ≤ 10 с`**).
+   - **`IOOAI_API_KEY` (№3 failover)** — `https://console.iooai.cn` (API: `https://api.iooai.cn`, группа `default 1x`, бесплатный `POST /v1/uploads`). Поле `IOOAI_MODEL=` оставлять пустым — скрипт сам резолвит живой `muse-Video-2.0*` slug через `GET /v1/models`!
+   - Опционально: `ELEVENLABS_API_KEY` и `ELEVENLABS_VOICE_ID` (`eleven_voice_changer_v2`, 48 kHz).
+   - Пошаговый гайд регистрации (десктоп + телефон): **`docs/registration-step-by-step.md`**, сравнение провайдеров: **`docs/provider-guide.md`**.
 
 ---
 
@@ -257,3 +260,4 @@ python3 scripts/muse2_render.py \
 | 19.12.2026 | Antigravity · Gemini Neon (High) | Добавлены скрипт `scripts/jarvis_fx.py`, 2 эталонных промпта живого диалога «человек ↔ ИИ-сфера / AR-голограмма Старка» (20 с на SCAPI + `--overlay-original-audio`), V2V-ремонт реквизита и свежие боевые грабли (глаза без VFX-свечения, логика реквизита, безопасный `ffmpeg` edge-trim и `concat`-врезка ударений) |
 | 19.12.2026 | Antigravity · Gemini Neon (High) | Добавлен эталонный пайплайн `0 мс` липсинка + спокойная живая игра (`Шаблон 7` в `docs/prompt-examples.md` и скрипт `scripts/build_split_jarvis_sts.py`): верх строго без `@Audio1` → `Scribe v2` → `eleven_voice_changer_v2` 1-в-1 + Джарвис HUD FX → живая комнатная камера на открытый MacBook (`first_frame` спящего экрана + пробуждение кругляшка Джарвиса) |
 | 19.12.2026 | Antigravity · Gemini Neon (High) | Добавлен автоматический режим загрузки файлов **БЕЗ GitHub** (`--no-github` / `SCAPI_NO_GITHUB=1` + авто-фолбэк при отсутствии `gh`): фото через `freeimage.host` (`iili.io`, Cloudflare CDN), аудио/видео через `filebin.net` (прямой S3 URL), установка репо через ZIP без аккаунта GitHub |
+| 19.12.2026 | Antigravity · модель не указана харнессом | Версия v2 «дуракоустойчивости» по итогам эфира 19.12: добавлен `scripts/doctor.py`, zero-GitHub включён по умолчанию (`SCAPI_NO_GITHUB=1`) в `muse2_render.py` и `scapi_voice.py`, preflight `Content-Type` до платного POST, авто-резолв живого IOOAI slug через `GET /v1/models`, детектор кириллицы Boyesir, порядок failover `SCAPI → Boyesir → IOOAI` с 8-мин детектом `status=0`, срезка лишнего `Bearer `, добавлен `docs/registration-step-by-step.md`, убран дубль `Шаблон 7` и добавлен `Шаблон 8 (Astra 6.3 + Muse 2)` |

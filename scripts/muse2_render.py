@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Universal Meta Muse Video 2 renderer for SCAPI (¥0.10/s, 4-30s + GitHub Raw upload), IOOAI (¥2.50), and Boyesir (¥4.50).
+"""Universal Meta Muse Video 2 renderer for SCAPI (¥0.10/s, 4-30s), Boyesir (¥4.50), and IOOAI (auto-slug).
 Features:
-- Zero external Python dependencies (stdlib + ffmpeg/ffprobe + gh CLI for SCAPI auto-upload)
-- Strict --dry-run prompt & audio validator (catches missing @Image1/@Audio1/verbatim line or out-of-range duration before spending)
-- SCAPI uses pure Python OpenSSL 3.x (with optional SCAPI_PROXY) + automatic GitHub Raw (raw.githubusercontent.com) upload & cleanup
-- Supports SCAPI exclusives: 4-30s duration, first_frame/last_frame transitions, 1:1 @Audio1 passthrough (corr=1.000, 0ms)
-- Ledger (.ledger.json) anti-double-charge protection (resumes existing task_id)
+- Zero external Python dependencies (stdlib + ffmpeg/ffprobe; NO GitHub required by default!)
+- Zero-GitHub default uploads (freeimage.host -> iili.io for images, filebin.net -> S3 Location: for audio/video); opt-in --use-github
+- Content-Type preflight check before ANY paid POST (blocks text/html pages before money is spent)
+- Auto-resolves live IOOAI muse-Video-2.0* slug via GET https://api.iooai.cn/v1/models
+- Auto-detects Cyrillic in Boyesir prompts with actionable EN-prompt + @Audio1 <= 10s workaround
+- Smart auto-failover: SCAPI -> Boyesir -> IOOAI (including 8-minute SCAPI status=0 stall warning & failover)
+- Automatically strips accidental 'Bearer ' prefix from SCAPI_API_KEY
+- Ledger (.ledger.json) anti-double-charge protection (resumes existing task_id; preserves stalled SCAPI task_id)
 - Optional ElevenLabs Voice Changer v2 (48 kHz lossless WAV) audio polish with RMS correlation & lag check
 - Automatic 2fps full contact sheet + 8fps transition burst strip for visual QA
 """
+from __future__ import annotations
+
 import argparse
 import base64
 import json
 import math
 import os
 import pathlib
+import re
 import ssl
 import struct
 import subprocess
@@ -26,6 +32,8 @@ import urllib.request
 import wave
 
 VERBATIM_LINE = "Keep the original voice and speech audio from @Audio1 verbatim without alteration."
+DEFAULT_IOOAI_SLUG = "muse-Video-2.0-NW-按秒-720p"
+CYRILLIC_RE = re.compile(r"[А-Яа-яЁё]")
 
 
 def load_env(explicit_env: str | None = None) -> dict[str, str]:
@@ -167,6 +175,93 @@ def best_corr(ref: list[float], hyp: list[float], max_lag: int = 30) -> tuple[fl
     return round(best_c, 4), best_l * 10
 
 
+def has_cyrillic(text: str) -> bool:
+    return bool(CYRILLIC_RE.search(text or ""))
+
+
+def normalize_scapi_key(raw: str) -> str:
+    k = (raw or "").strip()
+    if k.lower().startswith("bearer "):
+        print("  [scapi] WARNING: stripping accidental 'Bearer ' prefix from SCAPI_API_KEY (SCAPI rejects Bearer with 403!).", flush=True)
+        k = k[7:].strip()
+    return k
+
+
+def verify_media_url(url: str, expected_kind: str, proxy: str | None = None) -> tuple[str, int]:
+    """Preflight check BEFORE any paid POST: ensures URL returns real media, NEVER text/html."""
+    if not url or not url.startswith(("http://", "https://")):
+        raise RuntimeError(f"Invalid {expected_kind} URL (must be http/https): {url!r}")
+    prefix_map = {"image": "image/", "audio": "audio/", "video": "video/"}
+    exp = prefix_map.get(expected_kind, "")
+    opener = _build_opener(proxy)
+    last_err = None
+    for method in ("HEAD", "GET"):
+        hdrs = {"User-Agent": "Python-OpenSSL/3"}
+        if method == "GET":
+            hdrs["Range"] = "bytes=0-1023"
+        try:
+            req = urllib.request.Request(url, headers=hdrs, method=method)
+            with opener.open(req, timeout=20) as r:
+                ct = (r.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if r.status not in (200, 206):
+                    raise RuntimeError(f"Preflight failed: {expected_kind} URL returned HTTP {r.status}: {url}")
+                if ct in ("text/html", "application/xhtml+xml", "application/json", "text/plain"):
+                    raise RuntimeError(
+                        f"PREFLIGHT BLOCKED (¥0 spent): {expected_kind} URL returned Content-Type={ct!r} instead of media! "
+                        "Avoid HTML wrappers (tmpfiles.org, qu.ax, temp.sh). Use default zero-GitHub uploader (freeimage.host / filebin.net). "
+                        f"URL: {url}"
+                    )
+                if exp and ct and not ct.startswith(exp) and ct != "application/octet-stream":
+                    raise RuntimeError(
+                        f"PREFLIGHT BLOCKED (¥0 spent): expected {exp}* for {expected_kind}, got Content-Type={ct!r} ({url})"
+                    )
+                return ct or "unknown", r.status
+        except urllib.error.HTTPError as e:
+            if method == "HEAD" and e.code in (403, 405, 501):
+                continue
+            raise RuntimeError(f"PREFLIGHT BLOCKED (¥0 spent): {expected_kind} URL returned HTTP {e.code}: {url}") from e
+        except RuntimeError:
+            raise
+        except Exception as e:
+            last_err = e
+            if method == "HEAD":
+                continue
+    raise RuntimeError(f"PREFLIGHT BLOCKED (¥0 spent): could not reach {expected_kind} URL ({url}): {last_err}")
+
+
+def resolve_iooai_model(token: str, configured: str | None = None, proxy: str | None = None) -> str:
+    """Auto-resolve active IOOAI Muse Video 2 model slug via GET https://api.iooai.cn/v1/models."""
+    cfg = (configured or "").strip()
+    try:
+        st, j = curl_json("GET", "https://api.iooai.cn/v1/models", token, timeout=25)
+        if st == 200 and isinstance(j.get("data"), list):
+            ids = [m.get("id", "") for m in j["data"] if m.get("id")]
+            if cfg and cfg in ids:
+                print(f"[iooai] Using configured live model: {cfg}", flush=True)
+                return cfg
+            if cfg and cfg not in ids:
+                print(f"[iooai] WARNING: configured IOOAI_MODEL='{cfg}' is NOT in live /v1/models (stale/removed)! Auto-resolving...", flush=True)
+            muse = [m for m in ids if "muse" in m.lower()]
+            checks = [
+                lambda m: m == DEFAULT_IOOAI_SLUG,
+                lambda m: "muse-video-2.0" in m.lower() and "720p" in m.lower(),
+                lambda m: "muse" in m.lower() and "2.0" in m.lower() and "720p" in m.lower(),
+                lambda m: "muse" in m.lower() and "2" in m.lower() and "720p" in m.lower(),
+                lambda m: "muse" in m.lower() and "720p" in m.lower(),
+            ]
+            for fn in checks:
+                hits = [m for m in muse if fn(m)]
+                if hits:
+                    print(f"[iooai] Auto-resolved live Muse 2 model: {hits[0]} (available={muse})", flush=True)
+                    return hits[0]
+            if muse:
+                print(f"[iooai] Auto-resolved Muse model: {muse[0]}", flush=True)
+                return muse[0]
+    except Exception as e:
+        print(f"[iooai] WARNING: /v1/models auto-resolve failed ({e}); falling back to {cfg or DEFAULT_IOOAI_SLUG}", flush=True)
+    return cfg or DEFAULT_IOOAI_SLUG
+
+
 def validate_inputs(prompt: str, audio_dur: float | None, seconds: int, has_audio: bool, provider: str = "scapi", is_flf: bool = False) -> list[str]:
     warnings = []
     max_sec = 30 if provider == "scapi" else 20
@@ -192,6 +287,12 @@ def validate_inputs(prompt: str, audio_dur: float | None, seconds: int, has_audi
             warnings.append("Text-only mode (no --audio), but prompt still mentions '@Audio1' — remove @Audio1 lines and put exact speech in quotes.")
         if not is_flf and '"' not in prompt and "«" not in prompt and "'" not in prompt:
             warnings.append("Text-only mode: include exact spoken dialogue in quotes (e.g. saying verbatim: \"...\").")
+    if provider == "boyesir" and has_cyrillic(prompt):
+        warnings.append(
+            "BOYESIR CYRILLIC DETECTED: Boyesir frequently rejects Cyrillic prompts with translator error "
+            "'外语提示词翻译服务暂时不可用'. Recommended fix: rewrite prompt 100% in English + pass Russian @Audio1 "
+            "(<= 10s, optionally --overlay-original-audio), OR use --provider scapi / --provider iooai."
+        )
     if len(prompt) > 3500:
         warnings.append(f"Prompt is very long ({len(prompt)} chars); optimal range is 1200–2500 chars.")
     if seconds < 4 or seconds > max_sec:
@@ -406,7 +507,7 @@ def cleanup_github_assets(repo: str, uploaded: list[tuple[str, str]], make_priva
         print(f"[github] Repo {repo} switched back to private.", flush=True)
 
 
-def upload_no_github(path: pathlib.Path) -> str:
+def upload_no_github(path: pathlib.Path, proxy: str | None = None) -> str:
     """Zero-GitHub, zero-registration temporary direct HTTPS uploader for SCAPI.
     - Images (.jpg/.jpeg/.png/.webp): freeimage.host -> Cloudflare CDN direct URL (https://iili.io/...).
     - Audio/Video (.mp3/.wav/.mp4) or image fallback: filebin.net -> direct presigned S3 URL (15 min TTL).
@@ -414,18 +515,19 @@ def upload_no_github(path: pathlib.Path) -> str:
     ext = path.suffix.lower()
     if ext in {".jpg", ".jpeg", ".png", ".webp"}:
         try:
-            p = subprocess.run(
-                [
-                    "curl", "-sS", "--max-time", "30", "-X", "POST",
-                    "https://freeimage.host/api/1/upload?key=6d207e02198a847aa98d0a2a901485a5&format=json",
-                    "-F", f"source=@{path}",
-                ],
-                capture_output=True, text=True, check=True,
-            )
+            cmd = [
+                "curl", "-sS", "--max-time", "30", "-X", "POST",
+                "https://freeimage.host/api/1/upload?key=6d207e02198a847aa98d0a2a901485a5&format=json",
+                "-F", f"source=@{path}",
+            ]
+            if proxy:
+                cmd += ["-x", proxy]
+            p = subprocess.run(cmd, capture_output=True, text=True, check=True)
             d = json.loads(p.stdout)
             url = (d.get("image") or {}).get("url")
             if d.get("status_code") == 200 and url:
-                print(f"[no-github/freeimage] Uploaded {path.name} -> {url}", flush=True)
+                ct, st = verify_media_url(url, "image", proxy=proxy)
+                print(f"[no-github/freeimage] Uploaded {path.name} -> {url} (HTTP {st}, {ct})", flush=True)
                 return url
         except Exception as e:
             print(f"[no-github/freeimage] fallback to filebin ({e})", flush=True)
@@ -434,45 +536,61 @@ def upload_no_github(path: pathlib.Path) -> str:
         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
         ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4",
     }
+    kind_map = {
+        ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image",
+        ".mp3": "audio", ".wav": "audio", ".mp4": "video",
+    }
     mime = mime_map.get(ext, "application/octet-stream")
+    kind = kind_map.get(ext, "file")
     bin_id = f"muse2{int(time.time())}{os.getpid()}"
     safe_name = f"asset{ext or '.bin'}"
     bin_url = f"https://filebin.net/{bin_id}/{safe_name}"
-    subprocess.run(
-        [
-            "curl", "-sS", "--max-time", "60", "-X", "POST",
-            "--data-binary", f"@{path}",
-            "-H", f"Content-Type: {mime}",
-            bin_url,
-        ],
-        capture_output=True, text=True, check=True,
-    )
+    up_cmd = [
+        "curl", "-sS", "--max-time", "60", "-X", "POST",
+        "--data-binary", f"@{path}",
+        "-H", f"Content-Type: {mime}",
+        bin_url,
+    ]
+    if proxy:
+        up_cmd += ["-x", proxy]
+    subprocess.run(up_cmd, capture_output=True, text=True, check=True)
     time.sleep(1.5)
+    hdr_cmd = ["curl", "-sI", "--max-time", "15", bin_url]
+    if proxy:
+        hdr_cmd += ["-x", proxy]
     for _ in range(4):
-        hdr = subprocess.run(["curl", "-sI", "--max-time", "15", bin_url], capture_output=True, text=True)
+        hdr = subprocess.run(hdr_cmd, capture_output=True, text=True)
         for line in hdr.stdout.splitlines():
             if line.lower().startswith("location:"):
                 s3_url = line.split(":", 1)[1].strip()
                 if s3_url.startswith("http"):
-                    print(f"[no-github/filebin] Uploaded {path.name} -> {s3_url[:80]}...", flush=True)
+                    ct, st = verify_media_url(s3_url, kind, proxy=proxy)
+                    print(f"[no-github/filebin] Uploaded {path.name} -> {s3_url[:80]}... (HTTP {st}, {ct})", flush=True)
                     return s3_url
         time.sleep(1.5)
     raise RuntimeError(f"Zero-GitHub upload failed for {path.name} (freeimage.host & filebin.net).")
 
 
-def run_scapi(args, env, prompt, out_dir, led_path):
-    key = env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", "")
+def run_scapi(args, env, prompt, out_dir, led_path, allow_stall_failover: bool = False):
+    key = normalize_scapi_key(env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", ""))
     if not key:
-        raise RuntimeError("SCAPI_API_KEY is missing in .env (get it at https://api.scapi.net/user/key)")
+        raise RuntimeError("SCAPI_API_KEY is missing in .env (get it at https://api.scapi.net -> Console -> Key Management)")
     proxy = args.proxy or env.get("SCAPI_PROXY") or env.get("HTTPS_PROXY") or None
     led = json.loads(led_path.read_text()) if led_path.exists() else {}
     uploaded_gh: list[tuple[str, str]] = []
     gh_repo: str | None = None
-    force_no_gh = bool(env.get("SCAPI_NO_GITHUB") == "1" or getattr(args, "no_github", False))
+    # ZERO-GITHUB IS NOW THE DEFAULT (opt in to GitHub Raw via --use-github or SCAPI_NO_GITHUB=0)
+    use_gh = bool(getattr(args, "use_github", False) or env.get("SCAPI_NO_GITHUB", "1") == "0")
+    if getattr(args, "no_github", False):
+        use_gh = False
+    force_no_gh = not use_gh
+    stall_sec = max(60, int(getattr(args, "scapi_stall_sec", 480)))
 
-    def ensure_url(local_path: str | None, direct_url: str | None, slot: str) -> str | None:
+    def ensure_url(local_path: str | None, direct_url: str | None, slot: str, kind: str) -> str | None:
         nonlocal gh_repo, force_no_gh
         if direct_url:
+            ct, st = verify_media_url(direct_url, kind, proxy=proxy)
+            print(f"[preflight] {slot} OK (HTTP {st}, {ct})", flush=True)
             return direct_url
         if not local_path:
             return None
@@ -485,9 +603,10 @@ def run_scapi(args, env, prompt, out_dir, led_path):
                 print(f"[scapi] GitHub CLI unavailable ({e}) -> switching automatically to zero-GitHub uploader!", flush=True)
                 force_no_gh = True
         if force_no_gh:
-            return upload_no_github(lp)
+            return upload_no_github(lp, proxy=proxy)
         rel = f"tmp/{args.name}_{int(time.time())}_{slot}{lp.suffix.lower()}"
         url, sha = upload_github_raw(lp, gh_repo, rel, proxy=proxy)
+        verify_media_url(url, kind, proxy=proxy)
         uploaded_gh.append((rel, sha))
         return url
 
@@ -497,10 +616,10 @@ def run_scapi(args, env, prompt, out_dir, led_path):
             t0 = led.get("t0", time.time())
             print(f"[scapi] Resuming existing task {tid}", flush=True)
         else:
-            img_url = ensure_url(args.image, args.image_url, "img")
-            aud_url = ensure_url(args.audio, args.audio_url, "aud")
-            ff_url = ensure_url(args.first_frame, args.first_frame_url, "first")
-            lf_url = ensure_url(args.last_frame, args.last_frame_url, "last")
+            img_url = ensure_url(args.image, args.image_url, "img", "image")
+            aud_url = ensure_url(args.audio, args.audio_url, "aud", "audio")
+            ff_url = ensure_url(args.first_frame, args.first_frame_url, "first", "image")
+            lf_url = ensure_url(args.last_frame, args.last_frame_url, "last", "image")
 
             body = {
                 "prompt": prompt,
@@ -531,6 +650,8 @@ def run_scapi(args, env, prompt, out_dir, led_path):
             print(f"[scapi] Submitted task {tid} (billed count={data.get('count')} -> ¥{int(data.get('count') or args.seconds)*0.1:.2f})", flush=True)
 
         last = None
+        zero_since: float | None = None
+        stall_warned = False
         while time.time() - t0 < 1200:
             time.sleep(15)
             q = urllib.parse.urlencode({"id": tid})
@@ -541,9 +662,28 @@ def run_scapi(args, env, prompt, out_dir, led_path):
                 continue
             data = j.get("data") if isinstance(j.get("data"), dict) else {}
             st = data.get("status")
+            now = time.time()
             if st != last:
-                print(f"[scapi] status={st} ({int(time.time() - t0)}s) msg={data.get('message', '')!r}", flush=True)
+                print(f"[scapi] status={st} ({int(now - t0)}s) msg={data.get('message', '')!r}", flush=True)
                 last = st
+            if st == 0:
+                if zero_since is None:
+                    zero_since = now
+                elif (now - zero_since) >= stall_sec:
+                    if not stall_warned:
+                        print(
+                            f"\n[scapi] ⚠️ STALL WARNING: task {tid} stuck in status=0 for {int(now - zero_since)}s (>={stall_sec}s)!\n"
+                            "        SCAPI queue is overloaded (often happens on Muse 2 launches). Your task_id is saved in ledger.\n"
+                            "        If SCAPI fails later, points are usually refunded; check https://api.scapi.net console.\n",
+                            flush=True,
+                        )
+                        stall_warned = True
+                    if allow_stall_failover:
+                        led.update({"state": "STALLED_FAILOVER", "elapsed_s": round(now - t0, 1), "scapi_stalled_task_id": tid, "final": data})
+                        led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
+                        return "STALLED", led
+            else:
+                zero_since = None
             if st == 3:
                 led.update({"state": "FAILED", "elapsed_s": round(time.time() - t0, 1), "final": data})
                 led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
@@ -592,11 +732,15 @@ def run_iooai(args, env, prompt, out_dir, led_path):
         img_url = args.image_url or upload_iooai(pathlib.Path(args.image), key)
         has_audio = bool(args.audio or args.audio_url)
         aud_url = (args.audio_url or upload_iooai(pathlib.Path(args.audio), key)) if has_audio else None
-        print(f"[iooai] Refs uploaded OK (mode={'audio+image' if has_audio else 'text-only+image'})", flush=True)
+        verify_media_url(img_url, "image")
+        if aud_url:
+            verify_media_url(aud_url, "audio")
+        model_slug = resolve_iooai_model(key, env.get("IOOAI_MODEL"))
+        print(f"[iooai] Refs verified OK | model={model_slug} (mode={'audio+image' if has_audio else 'text-only+image'})", flush=True)
         body = {
-            "model": env.get("IOOAI_MODEL", "muse-Video-2.0-NW-按秒-720p"),
+            "model": model_slug,
             "prompt": prompt,
-            "seconds": args.seconds,
+            "seconds": min(20, max(4, args.seconds)),
             "ratio": args.ratio,
             "resolution": "720p",
             "images": [img_url],
@@ -606,7 +750,7 @@ def run_iooai(args, env, prompt, out_dir, led_path):
         t0 = time.time()
         code, j = curl_json("POST", "https://api.iooai.cn/v1/videos", key, body=body, timeout=120)
         tid = j.get("id") or j.get("task_id")
-        led = {"provider": "iooai", "name": args.name, "task_id": tid, "t0": t0, "http": code, "submit": j}
+        led = {"provider": "iooai", "model": model_slug, "name": args.name, "task_id": tid, "t0": t0, "http": code, "submit": j}
         led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
         if code == 403 and j.get("code") == "insufficient_user_quota":
             return "QUOTA_EXCEEDED", led
@@ -655,14 +799,24 @@ def run_boyesir(args, env, prompt, out_dir, led_path):
         t0 = led.get("t0", time.time())
         print(f"[boyesir] Resuming existing task {tid}", flush=True)
     else:
+        if has_cyrillic(prompt):
+            print(
+                "[boyesir] WARNING: Prompt contains Cyrillic! If Boyesir replies '外语提示词翻译服务暂时不可用', "
+                "rewrite the prompt 100% in English + pass Russian @Audio1 (<= 10s, --overlay-original-audio), "
+                "or switch to SCAPI / IOOAI (muse-Video-2.0-NW-按秒-720p).",
+                flush=True,
+            )
         img_url = args.image_url or upload_boyesir(pathlib.Path(args.image), key)
         has_audio = bool(args.audio or args.audio_url)
         aud_url = (args.audio_url or upload_boyesir(pathlib.Path(args.audio), key)) if has_audio else None
-        print(f"[boyesir] Refs ready (mode={'audio+image' if has_audio else 'text-only+image'})", flush=True)
+        verify_media_url(img_url, "image")
+        if aud_url:
+            verify_media_url(aud_url, "audio")
+        print(f"[boyesir] Refs verified OK (mode={'audio+image' if has_audio else 'text-only+image'})", flush=True)
         body = {
             "model": "lec-mvd-muse-video-2",
             "prompt": prompt,
-            "duration": args.seconds,
+            "duration": min(20, max(4, args.seconds)),
             "ratio": args.ratio,
             "resolution": "720p",
             "images": [img_url],
@@ -672,8 +826,14 @@ def run_boyesir(args, env, prompt, out_dir, led_path):
         t0 = time.time()
         code, j = curl_json("POST", "https://boyesir.com/v1/videos/generations", key, body=body, timeout=150)
         tid = j.get("task_id") or j.get("id")
-        led = {"provider": "boyesir", "name": args.name, "task_id": tid, "t0": t0, "http": code, "submit": j}
+        led = {"provider": "boyesir", "model": "lec-mvd-muse-video-2", "name": args.name, "task_id": tid, "t0": t0, "http": code, "submit": j}
         led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
+        err_blob = json.dumps(j, ensure_ascii=False)
+        if "外语提示词翻译服务暂时不可用" in err_blob:
+            print("[boyesir] TRANSLATOR OUTAGE ('外语提示词翻译服务暂时不可用'): rewrite prompt 100% in English + Russian @Audio1 (<=10s)!", flush=True)
+            return "TRANSLATOR_ERROR", led
+        if code == 403 or "余额" in err_blob or "insufficient" in err_blob.lower():
+            return "QUOTA_EXCEEDED", led
         if not tid:
             if j.get("rc") == 28:
                 raise RuntimeError("Boyesir POST timed out (curl 28). Check your Boyesir task list before retrying — task may have been created!")
@@ -691,9 +851,13 @@ def run_boyesir(args, env, prompt, out_dir, led_path):
             print(f"[boyesir] status={st[0]} stage={st[1]} ({int(time.time() - t0)}s)", flush=True)
             last = st
         if j.get("status") == "failed":
+            err_msg = str(j.get("error", ""))
             led.update({"state": "FAILED", "elapsed_s": round(time.time() - t0, 1), "final": j})
             led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
-            raise RuntimeError(f"Boyesir generation failed: {j.get('error')}")
+            if "外语提示词翻译服务暂时不可用" in err_msg:
+                print("[boyesir] TRANSLATOR OUTAGE ('外语提示词翻译服务暂时不可用'): rewrite prompt 100% in English + Russian @Audio1 (<=10s)!", flush=True)
+                return "TRANSLATOR_ERROR", led
+            raise RuntimeError(f"Boyesir generation failed: {err_msg}")
         if j.get("status") == "succeeded":
             vids = (j.get("result") or {}).get("videos") or []
             if not vids:
@@ -725,7 +889,10 @@ def main():
     ap.add_argument("--first-frame-url", help="SCAPI optional hosted HTTPS URL for first_frame")
     ap.add_argument("--last-frame-url", help="SCAPI optional hosted HTTPS URL for last_frame")
     ap.add_argument("--github-repo", help="GitHub repo (owner/name) for SCAPI auto-upload via raw.githubusercontent.com (default: <gh-user>/muse2-assets)")
-    ap.add_argument("--no-github", action="store_true", help="Skip GitHub completely and upload local files via freeimage.host (images) + filebin.net (audio/video)")
+    ap.add_argument("--no-github", action="store_true", help="(Default ON) Skip GitHub and upload local files via freeimage.host + filebin.net")
+    ap.add_argument("--use-github", action="store_true", help="Opt in to GitHub Raw upload via `gh` CLI (requires GitHub account)")
+    ap.add_argument("--scapi-stall-sec", type=int, default=480, help="Warn (and failover in --provider auto) if SCAPI stays status=0 for this many seconds (default: 480 = 8 min)")
+    ap.add_argument("--no-stall-failover", action="store_true", help="Keep waiting on SCAPI status=0 instead of failing over in --provider auto")
     ap.add_argument("--keep-github-files", action="store_true", help="Do not delete temporary files from GitHub repo after SCAPI finishes")
     ap.add_argument("--github-private-after", action="store_true", help="Switch GitHub assets repo back to private after SCAPI finishes")
     ap.add_argument("--proxy", help="Optional HTTP proxy for SCAPI (or set SCAPI_PROXY in .env, e.g. http://127.0.0.1:7897)")
@@ -742,7 +909,7 @@ def main():
     args = ap.parse_args()
 
     env = load_env(args.env)
-    provider = (args.provider or env.get("DEFAULT_PROVIDER", "scapi")).lower()
+    provider = (args.provider or env.get("DEFAULT_PROVIDER", "auto")).lower()
 
     if not args.prompt and not args.prompt_file:
         print("ERROR: specify --prompt or --prompt-file", file=sys.stderr)
@@ -758,7 +925,8 @@ def main():
     audio_dur = get_duration(pathlib.Path(args.audio)) if args.audio else (float(args.seconds or 10) if args.audio_url else None)
     eff_provider = provider
     if provider == "auto":
-        eff_provider = "scapi" if (env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY")) else ("iooai" if env.get("IOOAI_API_KEY") else "boyesir")
+        # Priority order: SCAPI -> Boyesir -> IOOAI
+        eff_provider = "scapi" if (env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY")) else ("boyesir" if env.get("BOYESIR_API_KEY") else "iooai")
     max_sec = 30 if eff_provider == "scapi" else 20
     if args.seconds == 0:
         args.seconds = min(max_sec, max(4, int(math.ceil(audio_dur)))) if audio_dur is not None else 15
@@ -766,15 +934,30 @@ def main():
     warnings = validate_inputs(prompt, audio_dur, args.seconds, has_audio, provider=eff_provider, is_flf=is_flf)
     mode_lbl = "first+last_frame" if is_flf else ("audio+image" if has_audio else "text-only+image")
     dur_lbl = f"audio={audio_dur:.2f}s" if audio_dur is not None else "no-audio"
-    est_cost = f"¥{args.seconds*0.10:.2f}" if eff_provider == "scapi" else ("¥2.50" if eff_provider == "iooai" else "¥4.50")
-    print(f"Config: provider={provider} (effective={eff_provider}, est={est_cost}) | mode={mode_lbl} | seconds={args.seconds}s ({dur_lbl}) | ratio={args.ratio} | prompt_chars={len(prompt)}")
-    print(f"Keys present: SCAPI={bool(env.get('SCAPI_API_KEY') or env.get('SCAPI_KEY'))} | IOOAI={bool(env.get('IOOAI_API_KEY'))} | BOYESIR={bool(env.get('BOYESIR_API_KEY'))} | ELEVENLABS={bool(env.get('ELEVENLABS_API_KEY') and env.get('ELEVENLABS_VOICE_ID'))}")
+    est_cost = f"¥{args.seconds*0.10:.2f}" if eff_provider == "scapi" else ("¥4.50" if eff_provider == "boyesir" else "¥2.50/按秒")
+    upload_mode = "github-raw" if (args.use_github or env.get("SCAPI_NO_GITHUB", "1") == "0") and not args.no_github else "zero-github"
+    print(f"Config: provider={provider} (effective={eff_provider}, est={est_cost}) | upload={upload_mode} | mode={mode_lbl} | seconds={args.seconds}s ({dur_lbl}) | ratio={args.ratio} | prompt_chars={len(prompt)}")
+    print(f"Keys present: SCAPI={bool(env.get('SCAPI_API_KEY') or env.get('SCAPI_KEY'))} | BOYESIR={bool(env.get('BOYESIR_API_KEY'))} | IOOAI={bool(env.get('IOOAI_API_KEY'))} | ELEVENLABS={bool(env.get('ELEVENLABS_API_KEY') and env.get('ELEVENLABS_VOICE_ID'))}")
     for w in warnings:
         print(f"  WARNING: {w}")
 
     if args.dry_run:
         if any("exceeds" in w or "outside" in w for w in warnings):
             sys.exit(2)
+        if args.image_url:
+            try:
+                ct, st = verify_media_url(args.image_url, "image", proxy=args.proxy or env.get("SCAPI_PROXY"))
+                print(f"  Preflight --image-url OK (HTTP {st}, {ct})")
+            except RuntimeError as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                sys.exit(2)
+        if args.audio_url:
+            try:
+                ct, st = verify_media_url(args.audio_url, "audio", proxy=args.proxy or env.get("SCAPI_PROXY"))
+                print(f"  Preflight --audio-url OK (HTTP {st}, {ct})")
+            except RuntimeError as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                sys.exit(2)
         print("DRY_RUN_OK (no API call made, ¥0 spent)")
         return
 
@@ -783,31 +966,58 @@ def main():
     led_path = out_dir / f"{args.name}.ledger.json"
 
     if provider == "scapi":
-        status, led = run_scapi(args, env, prompt, out_dir, led_path)
+        status, led = run_scapi(args, env, prompt, out_dir, led_path, allow_stall_failover=False)
         if status == "QUOTA_EXCEEDED":
-            raise RuntimeError("SCAPI insufficient balance! Top up Account balance at https://api.scapi.net or rerun with --provider iooai.")
+            raise RuntimeError("SCAPI insufficient balance! Top up Account balance at https://api.scapi.net or rerun with --provider boyesir / iooai.")
+    elif provider == "boyesir":
+        status, led = run_boyesir(args, env, prompt, out_dir, led_path)
+        if status == "QUOTA_EXCEEDED":
+            raise RuntimeError("Boyesir insufficient balance! Top up Кошелек at https://boyesir.com or rerun with --provider iooai.")
+        if status == "TRANSLATOR_ERROR":
+            raise RuntimeError("Boyesir translator error ('外语提示词翻译服务暂时不可用'). Rewrite prompt 100% in English + Russian @Audio1 (<=10s), or use --provider iooai / scapi.")
     elif provider == "iooai":
         status, led = run_iooai(args, env, prompt, out_dir, led_path)
         if status == "QUOTA_EXCEEDED":
-            raise RuntimeError("IOOAI insufficient quota! Top up https://console.iooai.cn or rerun with --provider boyesir.")
-    elif provider == "boyesir":
-        _, led = run_boyesir(args, env, prompt, out_dir, led_path)
-    else:  # auto: SCAPI -> IOOAI -> Boyesir
+            raise RuntimeError("IOOAI insufficient quota! Top up Wallet & redemption at https://console.iooai.cn or rerun with --provider boyesir.")
+    else:  # auto: SCAPI -> Boyesir -> IOOAI
+        chain = []
         if env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY"):
-            status, led = run_scapi(args, env, prompt, out_dir, led_path)
-            if status == "QUOTA_EXCEEDED" and env.get("IOOAI_API_KEY"):
-                print("[auto] SCAPI balance low -> switching to IOOAI (¥2.50)...", flush=True)
-                status, led = run_iooai(args, env, prompt, out_dir, led_path)
-                if status == "QUOTA_EXCEEDED" and env.get("BOYESIR_API_KEY"):
-                    print("[auto] IOOAI quota exceeded -> switching to Boyesir (¥4.50)...", flush=True)
-                    _, led = run_boyesir(args, env, prompt, out_dir, led_path)
-        elif env.get("IOOAI_API_KEY"):
-            status, led = run_iooai(args, env, prompt, out_dir, led_path)
-            if status == "QUOTA_EXCEEDED":
-                print("[auto] IOOAI quota exceeded -> switching to Boyesir (¥4.50)...", flush=True)
-                _, led = run_boyesir(args, env, prompt, out_dir, led_path)
-        else:
-            _, led = run_boyesir(args, env, prompt, out_dir, led_path)
+            chain.append("scapi")
+        if env.get("BOYESIR_API_KEY"):
+            chain.append("boyesir")
+        if env.get("IOOAI_API_KEY"):
+            chain.append("iooai")
+        if not chain:
+            raise RuntimeError("No provider API keys found in .env! Add SCAPI_API_KEY, BOYESIR_API_KEY, or IOOAI_API_KEY and run scripts/doctor.py.")
+
+        led = None
+        last_reason = None
+        stalled_scapi_id = None
+        for idx, prov in enumerate(chain):
+            p_led = led_path if idx == 0 else out_dir / f"{args.name}.{prov}.ledger.json"
+            if prov == "scapi":
+                status, led = run_scapi(args, env, prompt, out_dir, p_led, allow_stall_failover=(not args.no_stall_failover and len(chain) > 1))
+                if status == "OK":
+                    break
+                if status == "STALLED":
+                    stalled_scapi_id = led.get("scapi_stalled_task_id")
+                last_reason = f"SCAPI {status}"
+                print(f"[auto] {last_reason} -> failing over to next provider (chain={chain[idx+1:]})...", flush=True)
+            elif prov == "boyesir":
+                status, led = run_boyesir(args, env, prompt, out_dir, p_led)
+                if status == "OK":
+                    break
+                last_reason = f"Boyesir {status}"
+                print(f"[auto] {last_reason} -> failing over to next provider (chain={chain[idx+1:]})...", flush=True)
+            else:
+                status, led = run_iooai(args, env, prompt, out_dir, p_led)
+                if status == "OK":
+                    break
+                last_reason = f"IOOAI {status}"
+        if not led or not led.get("raw_mp4"):
+            raise RuntimeError(f"All providers in auto chain ({' -> '.join(chain)}) failed or lacked quota (last={last_reason}).")
+        if stalled_scapi_id:
+            led["scapi_stalled_task_id"] = stalled_scapi_id
 
     raw_mp4 = pathlib.Path(led["raw_mp4"])
     aud_mp3 = out_dir / f"{args.name}_raw_audio.mp3"

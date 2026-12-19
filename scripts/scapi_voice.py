@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """SCAPI MiniMax Voice Clone (doc/12, ¥6 once) + speech-2.8-hd Russian TTS (doc/13, ¥0.0006/char).
-Zero external Python dependencies (stdlib OpenSSL 3.x + gh CLI for cloning local audio).
+Zero external Python dependencies (stdlib OpenSSL 3.x; zero-GitHub filebin.net upload by default, opt-in --use-github).
 Automatically runs 2 tiny activation syntheses after cloning so voice_id is locked permanently!
 """
+from __future__ import annotations
 import argparse
 import base64
 import json
@@ -128,20 +129,56 @@ def cleanup_temp_github(repo: str, rel: str, sha: str, make_private: bool):
         subprocess.run(["gh", "repo", "edit", repo, "--visibility", "private", "--accept-visibility-change-consequences"], capture_output=True, text=True)
 
 
+def normalize_scapi_key(raw: str) -> str:
+    k = (raw or "").strip()
+    if k.lower().startswith("bearer "):
+        print("[scapi] WARNING: stripping accidental 'Bearer ' prefix from SCAPI_API_KEY.", flush=True)
+        k = k[7:].strip()
+    return k
+
+
+def upload_temp_filebin(local_path: pathlib.Path, proxy: str | None = None) -> str:
+    ext = local_path.suffix.lower()
+    mime = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}.get(ext, "application/octet-stream")
+    bin_url = f"https://filebin.net/muse2v{int(time.time())}{os.getpid()}/sample{ext or '.mp3'}"
+    up = ["curl", "-sS", "--max-time", "60", "-X", "POST", "--data-binary", f"@{local_path}", "-H", f"Content-Type: {mime}", bin_url]
+    if proxy:
+        up += ["-x", proxy]
+    subprocess.run(up, capture_output=True, text=True, check=True)
+    time.sleep(1.5)
+    hc = ["curl", "-sI", "--max-time", "15", bin_url]
+    if proxy:
+        hc += ["-x", proxy]
+    for _ in range(4):
+        hdr = subprocess.run(hc, capture_output=True, text=True)
+        for line in hdr.stdout.splitlines():
+            if line.lower().startswith("location:"):
+                s3 = line.split(":", 1)[1].strip()
+                if s3.startswith("http"):
+                    return s3
+        time.sleep(1.5)
+    raise RuntimeError(f"Zero-GitHub filebin upload failed for {local_path.name}")
+
+
 def cmd_clone(args, env):
-    key = env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", "")
+    key = normalize_scapi_key(env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", ""))
     if not key:
         raise RuntimeError("SCAPI_API_KEY is missing in .env")
     proxy = args.proxy or env.get("SCAPI_PROXY") or env.get("HTTPS_PROXY") or None
+    use_gh = bool(args.use_github or env.get("SCAPI_NO_GITHUB", "1") == "0")
     gh_info = None
     try:
         if args.audio_url:
             aud_url = args.audio_url
         else:
             lp = pathlib.Path(args.audio).expanduser().resolve()
-            gh_info = upload_temp_github_raw(lp, args.github_repo or env.get("GITHUB_ASSETS_REPO"), proxy)
-            aud_url = gh_info[3]
-            print(f"[github] Uploaded voice sample -> {aud_url}", flush=True)
+            if use_gh:
+                gh_info = upload_temp_github_raw(lp, args.github_repo or env.get("GITHUB_ASSETS_REPO"), proxy)
+                aud_url = gh_info[3]
+                print(f"[github] Uploaded voice sample -> {aud_url}", flush=True)
+            else:
+                aud_url = upload_temp_filebin(lp, proxy=proxy)
+                print(f"[no-github/filebin] Uploaded voice sample -> {aud_url[:80]}...", flush=True)
 
         hc, resp = scapi_post(
             "https://api.scapi.net/api/voice/clone",
@@ -177,7 +214,7 @@ def cmd_clone(args, env):
 
 
 def cmd_tts(args, env):
-    key = env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", "")
+    key = normalize_scapi_key(env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", ""))
     if not key:
         raise RuntimeError("SCAPI_API_KEY is missing in .env")
     vid = args.voice_id or env.get("SCAPI_VOICE_ID", "")
@@ -222,7 +259,8 @@ def main():
     pc.add_argument("--demo-text", default="Привет! Это мой клон голоса на платформе Скапи.", help="Demo phrase")
     pc.add_argument("--language", default="Russian", help="language_boost for 2 locking syntheses")
     pc.add_argument("--out-demo", help="Optional local path to save demo MP3")
-    pc.add_argument("--github-repo", help="GitHub repo for temporary upload")
+    pc.add_argument("--github-repo", help="GitHub repo for temporary upload (only with --use-github)")
+    pc.add_argument("--use-github", action="store_true", help="Opt in to GitHub Raw upload instead of default zero-GitHub filebin.net")
     pc.add_argument("--github-private-after", action="store_true", help="Switch GitHub repo back to private after clone")
     pc.add_argument("--proxy", help="Optional HTTP proxy")
     pc.add_argument("--env", help="Path to .env")

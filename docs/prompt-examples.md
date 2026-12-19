@@ -1,11 +1,12 @@
 # Эталонные готовые промпты для Meta Muse Video 2
 
-Все шаблоны ниже прошли живую генерацию на **IOOAI** (`¥2.50`) и **Boyesir** (`¥4.50`) с проверкой кадров и прослушиванием ушами.
+Все шаблоны ниже прошли живую генерацию на **SCAPI** (`¥0.10/с`), **Boyesir** (`¥4.50`) и **IOOAI** (авто-slug `muse-Video-2.0-NW-按秒-720p`) с проверкой кадров и прослушиванием ушами.
 Замени описание внешности героя в шапке на своё (`@Image1`).
 
-> **Важно по выбору шаблона:**
-> - Для длинных роликов **10–20 секунд** используй **Шаблон 0 (Режим 1: БЕЗ `@Audio1` + точный русский текст в кавычках → `--polish-vc2`)** — ноль заиканий на плотной русской речи.
-> - Для шаблонов с готовым **`@Audio1`** (Шаблоны 1–4) подавай аудио **кусками строго до 10 секунд** (либо используй `--overlay-original-audio` для возврата чистого исходника на монтаже).
+> **Важно по выбору шаблона и глаз/реквизита:**
+> - Для длинных роликов **10–30 секунд** используй **Шаблон 0 (Режим 1: БЕЗ `@Audio1` + точный русский текст в кавычках → `--polish-vc2`)** — ноль заиканий на плотной русской речи.
+> - Для **Boyesir** при сбое переводчика (`外语提示词翻译服务暂时不可用`): пиши обёртку и описание 100% на английском + русский **`@Audio1 ≤ 10 с`**.
+> - В видео-промптах **всегда** пиши `natural realistic human eyes matching @Image1 (strictly NO glowing eyes)` и проверяй стартовое фото на лишний реквизит (у открытого ноутбука НЕ должно быть внешней клавиатуры!).
 
 ---
 
@@ -149,39 +150,6 @@ Audio track matches @Audio1 verbatim, no background music.
 
 ---
 
-## Шаблон 7. ЭТАЛОН: Реалистичный 50/50 сплит `9:16` «Живой спокойный разговор + комнатная камера на открытый MacBook с кругляшком Джарвиса» (`0 мс` липсинк, 15 с)
-> **Золотой стандарт реализма:** сверху — живой, абсолютно спокойный человек (без театра и переигрывания!) говорит в телефон; снизу — реальная камера в комнате снимает открытый MacBook на столе, который **сам просыпается из спящего экрана** на голосе человека, включает светящийся кругляшок Джарвиса, отвечает голосом и прямо на экране перещёлкивает кнопки.
->
-> **Железный порядок сборки (`0 мс` липсинка!):**
-> 1. **Верх (человек)** генерируй **СТРОГО БЕЗ `@Audio1`** (`только фото + Промпт 7А` с ударениями `U+0301`) — так Muse 2 даёт 100% нативный липсинк и спокойную игру.
-> 2. Прогони звук верха через `scripts/build_split_jarvis_sts.py analyze` (Scribe v2 снимет точные пословные паузы) и затем `sts-dialog` (прогонит реплики человека 1-в-1 через `eleven_voice_changer_v2` с дельтой `0–10 мс`, а ответы AI — через голос Джарвиса + HUD FX).
-> 3. **Низ (открытый MacBook в комнате)** генерируй через SCAPI `video_muse_2` с `first_frame` (тёмный спящий экран того же MacBook), `images: [фото MacBook с кругляшком]` и **`audios: [master_sts_jarvis.mp3]`** (в нижнем кадре нет человеческих губ, поэтому `@Audio1` безопасно синхронизирует пульсацию кругляшка Джарвиса с каждым словом!).
-> 4. Склей обе половины через `scripts/build_split_jarvis_sts.py stack` в `1080×1920`, `30 fps`.
-
-### Промпт 7А (Верхняя половина `16:9`, 15 с — СТРОГО БЕЗ `@Audio1`!)
-```text
-Ultra-realistic candid real-life video of the person from @Image1 sitting calmly in a quiet cafe holding their black smartphone in voice-assistant mode.
-Natural realistic human eyes matching @Image1 (strictly NO glowing eyes).
-ACTING STYLE: Very calm, understated, grounded everyday behavior of a real busy founder — minimal natural micro-expressions, NO exaggerated smiling, NO wide eyes, NO theatrical acting, NO big gestures. Subtle natural handheld camera feel.
-Russian dialogue only, clear natural Russian pronunciation with proper word stress, NO background music:
-0-3s: The person speaks casually and calmly into the phone: «Герме́с, ну что там по зака́зам за вчера́?»
-3-8s: The person's LIPS STAY COMPLETELY CLOSED as they calmly listen looking down at the phone screen while the cyan voice wave pulses and a calm male AI voice replies from the phone speaker: «Зака́зов реко́рд. Но чёрная футбо́лка ушла́ в ми́нус на се́мьдесят рубле́й.»
-8-10.5s: The person calmly, matter-of-factly says into the phone: «Выключа́й тогда́ всю рекла́му.»
-10.5-15s: The person's LIPS STAY COMPLETELY CLOSED as they listen calmly and give one tiny natural nod at the end while the phone AI voice replies: «Всю не на́до, бе́лая в плю́се. Шесть убы́точных уже́ на па́узе.»
-```
-
-### Промпт 7Б (Нижняя половина `16:9`, 15 с — `first_frame` спящего MacBook + `@Image1` с кругляшком + `@Audio1` мастер-дорожка)
-```text
-Ultra-realistic candid real-life camera shot in a sunlit modern room filming the open Space Black MacBook Pro resting on a walnut wooden desk, matching the exact framing, desk, mug, plant, and daylight room from @Image1.
-STRICT REALISM: Only the open MacBook Pro on the desk — NO hands, NO people, NO external keyboard, NO floating sci-fi holograms outside the display. Subtle natural tripod camera stillness with authentic daylight sheen on the screen glass.
-0.0-2.6s: The MacBook screen starts dark and asleep; as the user speaks (@Audio1), around 1.2s-2.6s the display smoothly wakes up and illuminates, and the sleek glowing cyan-gold circular Jarvis AI voice ring from @Image1 blooms brightly in the center of the MacBook screen, casting soft cyan light onto the keyboard.
-3.0-8.1s: As the AI voice speaks (@Audio1), the glowing Jarvis ring pulses rhythmically and vividly in sync with every spoken word; at 4.5s the pulsing ring slides neatly to the top-right corner of the MacBook screen while a clean dark Russian dashboard opens showing a red highlighted card 'Чёрная футболка -70 ₽'.
-8.1-10.1s: While the user replies, the Jarvis ring glows softly and steadily in calm listening mode on the MacBook screen.
-10.1-15.0s: As the AI voice replies (@Audio1), the Jarvis ring pulses actively in emerald-cyan while a green card 'Белая футболка +58 ₽' lights up and a crisp white mouse cursor glides down six red switches on the MacBook screen, clicking them smoothly OFF to dark gray one by one.
-```
-
----
-
 ## Шаблон 6. Живой диалог с AR-голограммой в стиле Тони Старка (20 с, SCAPI)
 > Парящее золотое ядро ИИ + полупрозрачные карточки цифр `-70 ₽` / `+58 ₽` прямо в воздухе с реальным светом на лице спикера, переключение карточек в такт голосу Джарвиса.
 
@@ -230,4 +198,22 @@ STRICT REALISM: Only the open MacBook Pro on the desk — NO hands, NO people, N
 3.0-8.1s: As the AI voice speaks (@Audio1), the glowing Jarvis ring pulses rhythmically and vividly in sync with every spoken word; at 4.5s the pulsing ring slides neatly to the top-right corner of the MacBook screen while a clean dark Russian dashboard opens showing a red highlighted card 'Чёрная футболка -70 ₽'.
 8.1-10.1s: While the user replies, the Jarvis ring glows softly and steadily in calm listening mode on the MacBook screen.
 10.1-15.0s: As the AI voice replies (@Audio1), the Jarvis ring pulses actively in emerald-cyan while a green card 'Белая футболка +58 ₽' lights up and a crisp white mouse cursor glides down six red switches on the MacBook screen, clicking them smoothly OFF to dark gray one by one.
+```
+
+---
+
+## Шаблон 8. Золотая связка «Astra 6.3 сценарист + Muse 2 рендерер» (промпт для любого агента!)
+> По итогам эфира **19.12.2026**: Astra 6.3 — №1 по визуальной режиссуре (выше Opus 5.5). Этот промпт настраивает любого твоего агента (даже на бесплатном OpenCode!) писать сценарии, раскадровку и таймкоды `24 fps` через Astra 6.3, а рендерить **строго в Muse 2** без самодеятельной подмены моделей.
+
+```text
+Работай как продюсер видеоконтента по скиллу muse2-ai-montage (связка Astra 6.3 + Muse 2).
+
+Правила работы:
+1. НИКОГДА не подменяй Muse Video 2 на другую модель (Omni, слайд-шоу, ffmpeg-картинки) без моего явного разрешения. Если очередь стоит — скажи прямо и используй failover строго SCAPI -> Boyesir -> IOOAI через `scripts/muse2_render.py --provider auto`.
+2. Если у меня подключён доступ к Astra 6.3 (или Opus 5.5 как резерв), отдай ей этап препродакшена: (а) сильный хук в первые 2 с и плотный разговорный сценарий (до 35–45 слов на 15–20 с), (б) покадровую раскадровку с таймкодами 24 fps, (в) физически-оптические формулировки приёмов из `docs/montage-catalog.md`.
+3. Перед видео ВСЕГДА проверяй стартовое фото: открытые глаза, естественный цвет (в видео-промпте обязательно `natural realistic human eyes matching @Image1 (strictly NO glowing eyes)`), нет лишней внешней клавиатуры рядом с открытым ноутбуком.
+4. Для роликов 10–30 с с живой речью используй Режим 1 (фото + точный русский текст с ударениями БЕЗ @Audio1 -> `eleven_voice_changer_v2`), чтобы липсинк был 0 мс без заиканий. На Boyesir при сбое переводчика пиши 100% EN-промпт + русский @Audio1 <= 10 с.
+5. Сначала запусти `python3 scripts/doctor.py` и `--dry-run`, назови точную цену в юанях и рублях, дождись моего «да», отрендери и отчитайся по QA-листу 2 fps + прослушке звука!
+
+Моя задача (ниша / тема / длительность / формат):
 ```
