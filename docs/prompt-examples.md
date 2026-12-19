@@ -127,3 +127,41 @@ Exact person from @Image1, eyes fully open from frame 00:00, direct lens gaze, r
 
 Keep the original voice and speech audio from @Audio1 verbatim without alteration.
 ```
+
+---
+
+## Шаблон 5. Живой диалог с физической сферой ИИ-ассистента (20 с, «Джарвис», SCAPI)
+> Спикер вживую переговаривается с настольной светящейся сферой ИИ-помощника: киношный `rack focus` на пульсирующую сферу (красный → циан → изумруд), пока спикер реально слушает с закрытым ртом и реагирует мимикой, затем возврат оригинальной 48 кГц мастер-дорожки (`--overlay-original-audio`).
+
+```text
+Cinematic 20s dialogue between the speaker (@Image1) and their physical desk AI orb assistant, lip-synced to @Audio1.
+Keep the speaker's exact likeness, natural realistic human eyes matching @Image1 (strictly NO glowing eyes), clothing, walnut desk, closed laptop (NO external keyboard).
+
+0.0–3.5s: Speaker smiles leaning toward the matte-obsidian desk orb and speaks synced to @Audio1.
+3.6–9.5s: AI ORB SPEAKS — SPEAKER'S LIPS STAY COMPLETELY CLOSED listening with surprised furrowed brows; camera rack-focuses to the orb pulsing amber-red light onto the desk in sync with @Audio1.
+9.6–12.4s: HARD CUT to tighter medium shot — speaker reacts surprised, gestures and speaks synced to @Audio1.
+12.5–17.5s: AI ORB SPEAKS — SPEAKER'S LIPS STAY COMPLETELY CLOSED listening as the orb ring shifts calm emerald-cyan, pulsing light onto the desk; speaker nods slightly and smiles impressed.
+17.6–18.8s: Speaker nods decisively and speaks synced to @Audio1.
+18.8–20.0s: Orb flashes crisp emerald-gold confirmation pulse, speaker leans back smiling.
+
+Audio track matches @Audio1 verbatim, no background music.
+```
+
+---
+
+## Шаблон 6. Живой диалог с AR-голограммой в стиле Тони Старка (20 с, SCAPI)
+> Парящее золотое ядро ИИ + полупрозрачные карточки цифр `-70 ₽` / `+58 ₽` прямо в воздухе с реальным светом на лице спикера, переключение карточек в такт голосу Джарвиса.
+
+```text
+Cinematic 20s Iron Man style dialogue between the speaker (@Image1) and their floating AR hologram assistant, lip-synced to @Audio1.
+Keep the speaker's exact likeness, natural realistic human eyes matching @Image1 (strictly NO glowing eyes on the speaker), dark sweatshirt, clean desk (NO extra keyboard).
+
+0.0–3.5s: Speaker smiles looking at the floating golden neural orb hologram on the left and speaks synced to @Audio1.
+3.6–9.5s: HOLOGRAM SPEAKS — SPEAKER'S LIPS STAY COMPLETELY CLOSED listening in surprise with raised brows; the golden neural orb pulses brightly to @Audio1 and the crimson '-70 ₽' HUD card floats closer, casting warm light on the speaker's face.
+9.6–12.4s: Speaker leans slightly toward the hologram, gestures in surprise and speaks synced to @Audio1.
+12.5–17.5s: HOLOGRAM SPEAKS — SPEAKER'S LIPS STAY COMPLETELY CLOSED listening as the emerald '+58 ₽' HUD card lights up forward and the red card dims, casting calm emerald-gold light on the speaker; they smile impressed.
+17.6–18.8s: Speaker nods approvingly and speaks synced to @Audio1.
+18.8–20.0s: Hologram pulses bright emerald-gold confirmation ring, speaker smiles confidently.
+
+Audio track matches @Audio1 verbatim, no background music.
+```
