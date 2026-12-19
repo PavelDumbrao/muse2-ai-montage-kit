@@ -594,7 +594,7 @@ def run_iooai(args, env, prompt, out_dir, led_path):
         aud_url = (args.audio_url or upload_iooai(pathlib.Path(args.audio), key)) if has_audio else None
         print(f"[iooai] Refs uploaded OK (mode={'audio+image' if has_audio else 'text-only+image'})", flush=True)
         body = {
-            "model": "Muse-2-特价N-最长-20秒-720p",
+            "model": env.get("IOOAI_MODEL", "muse-Video-2.0-NW-按秒-720p"),
             "prompt": prompt,
             "seconds": args.seconds,
             "ratio": args.ratio,
