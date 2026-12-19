@@ -149,6 +149,39 @@ Audio track matches @Audio1 verbatim, no background music.
 
 ---
 
+## Шаблон 7. ЭТАЛОН: Реалистичный 50/50 сплит `9:16` «Живой спокойный разговор + комнатная камера на открытый MacBook с кругляшком Джарвиса» (`0 мс` липсинк, 15 с)
+> **Золотой стандарт реализма:** сверху — живой, абсолютно спокойный человек (без театра и переигрывания!) говорит в телефон; снизу — реальная камера в комнате снимает открытый MacBook на столе, который **сам просыпается из спящего экрана** на голосе человека, включает светящийся кругляшок Джарвиса, отвечает голосом и прямо на экране перещёлкивает кнопки.
+>
+> **Железный порядок сборки (`0 мс` липсинка!):**
+> 1. **Верх (человек)** генерируй **СТРОГО БЕЗ `@Audio1`** (`только фото + Промпт 7А` с ударениями `U+0301`) — так Muse 2 даёт 100% нативный липсинк и спокойную игру.
+> 2. Прогони звук верха через `scripts/build_split_jarvis_sts.py analyze` (Scribe v2 снимет точные пословные паузы) и затем `sts-dialog` (прогонит реплики человека 1-в-1 через `eleven_voice_changer_v2` с дельтой `0–10 мс`, а ответы AI — через голос Джарвиса + HUD FX).
+> 3. **Низ (открытый MacBook в комнате)** генерируй через SCAPI `video_muse_2` с `first_frame` (тёмный спящий экран того же MacBook), `images: [фото MacBook с кругляшком]` и **`audios: [master_sts_jarvis.mp3]`** (в нижнем кадре нет человеческих губ, поэтому `@Audio1` безопасно синхронизирует пульсацию кругляшка Джарвиса с каждым словом!).
+> 4. Склей обе половины через `scripts/build_split_jarvis_sts.py stack` в `1080×1920`, `30 fps`.
+
+### Промпт 7А (Верхняя половина `16:9`, 15 с — СТРОГО БЕЗ `@Audio1`!)
+```text
+Ultra-realistic candid real-life video of the person from @Image1 sitting calmly in a quiet cafe holding their black smartphone in voice-assistant mode.
+Natural realistic human eyes matching @Image1 (strictly NO glowing eyes).
+ACTING STYLE: Very calm, understated, grounded everyday behavior of a real busy founder — minimal natural micro-expressions, NO exaggerated smiling, NO wide eyes, NO theatrical acting, NO big gestures. Subtle natural handheld camera feel.
+Russian dialogue only, clear natural Russian pronunciation with proper word stress, NO background music:
+0-3s: The person speaks casually and calmly into the phone: «Герме́с, ну что там по зака́зам за вчера́?»
+3-8s: The person's LIPS STAY COMPLETELY CLOSED as they calmly listen looking down at the phone screen while the cyan voice wave pulses and a calm male AI voice replies from the phone speaker: «Зака́зов реко́рд. Но чёрная футбо́лка ушла́ в ми́нус на се́мьдесят рубле́й.»
+8-10.5s: The person calmly, matter-of-factly says into the phone: «Выключа́й тогда́ всю рекла́му.»
+10.5-15s: The person's LIPS STAY COMPLETELY CLOSED as they listen calmly and give one tiny natural nod at the end while the phone AI voice replies: «Всю не на́до, бе́лая в плю́се. Шесть убы́точных уже́ на па́узе.»
+```
+
+### Промпт 7Б (Нижняя половина `16:9`, 15 с — `first_frame` спящего MacBook + `@Image1` с кругляшком + `@Audio1` мастер-дорожка)
+```text
+Ultra-realistic candid real-life camera shot in a sunlit modern room filming the open Space Black MacBook Pro resting on a walnut wooden desk, matching the exact framing, desk, mug, plant, and daylight room from @Image1.
+STRICT REALISM: Only the open MacBook Pro on the desk — NO hands, NO people, NO external keyboard, NO floating sci-fi holograms outside the display. Subtle natural tripod camera stillness with authentic daylight sheen on the screen glass.
+0.0-2.6s: The MacBook screen starts dark and asleep; as the user speaks (@Audio1), around 1.2s-2.6s the display smoothly wakes up and illuminates, and the sleek glowing cyan-gold circular Jarvis AI voice ring from @Image1 blooms brightly in the center of the MacBook screen, casting soft cyan light onto the keyboard.
+3.0-8.1s: As the AI voice speaks (@Audio1), the glowing Jarvis ring pulses rhythmically and vividly in sync with every spoken word; at 4.5s the pulsing ring slides neatly to the top-right corner of the MacBook screen while a clean dark Russian dashboard opens showing a red highlighted card 'Чёрная футболка -70 ₽'.
+8.1-10.1s: While the user replies, the Jarvis ring glows softly and steadily in calm listening mode on the MacBook screen.
+10.1-15.0s: As the AI voice replies (@Audio1), the Jarvis ring pulses actively in emerald-cyan while a green card 'Белая футболка +58 ₽' lights up and a crisp white mouse cursor glides down six red switches on the MacBook screen, clicking them smoothly OFF to dark gray one by one.
+```
+
+---
+
 ## Шаблон 6. Живой диалог с AR-голограммой в стиле Тони Старка (20 с, SCAPI)
 > Парящее золотое ядро ИИ + полупрозрачные карточки цифр `-70 ₽` / `+58 ₽` прямо в воздухе с реальным светом на лице спикера, переключение карточек в такт голосу Джарвиса.
 
@@ -164,4 +197,37 @@ Keep the speaker's exact likeness, natural realistic human eyes matching @Image1
 18.8–20.0s: Hologram pulses bright emerald-gold confirmation ring, speaker smiles confidently.
 
 Audio track matches @Audio1 verbatim, no background music.
+```
+
+---
+
+## Шаблон 7. ЭТАЛОН: Реалистичный 50/50 сплит `9:16` «Живой спокойный разговор + комнатная камера на открытый MacBook с кругляшком Джарвиса» (`0 мс` липсинк, 15 с)
+> **Золотой стандарт реализма:** сверху — живой, абсолютно спокойный человек (без театра и переигрывания!) говорит в телефон; снизу — реальная камера в комнате снимает открытый MacBook на столе, который **сам просыпается из спящего экрана** на голосе человека, включает светящийся кругляшок Джарвиса, отвечает голосом и прямо на экране перещёлкивает кнопки.
+>
+> **Железный порядок сборки (`0 мс` липсинка!):**
+> 1. **Верх (человек)** генерируй **СТРОГО БЕЗ `@Audio1`** (`только фото + Промпт 7А` с ударениями `U+0301`) — так Muse 2 даёт 100% нативный липсинк и спокойную игру.
+> 2. Прогони звук верха через `scripts/build_split_jarvis_sts.py analyze` (Scribe v2 снимет точные пословные паузы) и затем `sts-dialog` (прогонит реплики человека 1-в-1 через `eleven_voice_changer_v2` с дельтой `0–10 мс`, а ответы AI — через голос Джарвиса + HUD FX).
+> 3. **Низ (открытый MacBook в комнате)** генерируй через SCAPI `video_muse_2` с `first_frame` (тёмный спящий экран того же MacBook), `images: [фото MacBook с кругляшком]` и **`audios: [master_sts_jarvis.mp3]`** (в нижнем кадре нет человеческих губ, поэтому `@Audio1` безопасно синхронизирует пульсацию кругляшка Джарвиса с каждым словом!).
+> 4. Склей обе половины через `scripts/build_split_jarvis_sts.py stack` в `1080×1920`, `30 fps`.
+
+### Промпт 7А (Верхняя половина `16:9`, 15 с — СТРОГО БЕЗ `@Audio1`!)
+```text
+Ultra-realistic candid real-life video of the person from @Image1 sitting calmly in a quiet cafe holding their black smartphone in voice-assistant mode.
+Natural realistic human eyes matching @Image1 (strictly NO glowing eyes).
+ACTING STYLE: Very calm, understated, grounded everyday behavior of a real busy founder — minimal natural micro-expressions, NO exaggerated smiling, NO wide eyes, NO theatrical acting, NO big gestures. Subtle natural handheld camera feel.
+Russian dialogue only, clear natural Russian pronunciation with proper word stress, NO background music:
+0-3s: The person speaks casually and calmly into the phone: «Герме́с, ну что там по зака́зам за вчера́?»
+3-8s: The person's LIPS STAY COMPLETELY CLOSED as they calmly listen looking down at the phone screen while the cyan voice wave pulses and a calm male AI voice replies from the phone speaker: «Зака́зов реко́рд. Но чёрная футбо́лка ушла́ в ми́нус на се́мьдесят рубле́й.»
+8-10.5s: The person calmly, matter-of-factly says into the phone: «Выключа́й тогда́ всю рекла́му.»
+10.5-15s: The person's LIPS STAY COMPLETELY CLOSED as they listen calmly and give one tiny natural nod at the end while the phone AI voice replies: «Всю не на́до, бе́лая в плю́се. Шесть убы́точных уже́ на па́узе.»
+```
+
+### Промпт 7Б (Нижняя половина `16:9`, 15 с — `first_frame` спящего MacBook + `@Image1` с кругляшком + `@Audio1` мастер-дорожка)
+```text
+Ultra-realistic candid real-life camera shot in a sunlit modern room filming the open Space Black MacBook Pro resting on a walnut wooden desk, matching the exact framing, desk, mug, plant, and daylight room from @Image1.
+STRICT REALISM: Only the open MacBook Pro on the desk — NO hands, NO people, NO external keyboard, NO floating sci-fi holograms outside the display. Subtle natural tripod camera stillness with authentic daylight sheen on the screen glass.
+0.0-2.6s: The MacBook screen starts dark and asleep; as the user speaks (@Audio1), around 1.2s-2.6s the display smoothly wakes up and illuminates, and the sleek glowing cyan-gold circular Jarvis AI voice ring from @Image1 blooms brightly in the center of the MacBook screen, casting soft cyan light onto the keyboard.
+3.0-8.1s: As the AI voice speaks (@Audio1), the glowing Jarvis ring pulses rhythmically and vividly in sync with every spoken word; at 4.5s the pulsing ring slides neatly to the top-right corner of the MacBook screen while a clean dark Russian dashboard opens showing a red highlighted card 'Чёрная футболка -70 ₽'.
+8.1-10.1s: While the user replies, the Jarvis ring glows softly and steadily in calm listening mode on the MacBook screen.
+10.1-15.0s: As the AI voice replies (@Audio1), the Jarvis ring pulses actively in emerald-cyan while a green card 'Белая футболка +58 ₽' lights up and a crisp white mouse cursor glides down six red switches on the MacBook screen, clicking them smoothly OFF to dark gray one by one.
 ```
