@@ -9,9 +9,9 @@
 
 | Сервис | 1. Регистрация (код на почте / в СПАМе!) | 2. Пополнение баланса | 3. Создание API-ключа | 4. Витрина моделей |
 |---|---|---|---|---|
-| **SCAPI** *(основной, `¥0.10/с`)* | https://api.scapi.net/user/register?lang=en-US | https://api.scapi.net/user/usercenter *(только **Account balance**, НЕ VIP!)* | https://api.scapi.net/user/key *(в `.env` **БЕЗ** слова `Bearer`!)* | https://api.scapi.net/doc/112 |
-| **Boyesir** *(резерв №1, `¥4.50` фикс)* | https://boyesir.com/sign-up | https://boyesir.com/wallet *(`Кошелек`: Alipay / WeChat / код)* | https://boyesir.com/keys *(группа **`default (1x)`**)* | https://boyesir.com/pricing *(`lec-mvd-muse-video-2`)* |
-| **IOOAI** *(резерв №2, free upload)* | https://console.iooai.cn/sign-up *(пароль `8–20` симв.)* | 1) Купить код: https://console.iooai.cn/purchase<br>2) Ввести код: https://console.iooai.cn/wallet | https://console.iooai.cn/keys *(группа **`default (1x)`**)* | https://console.iooai.cn/pricing *(`muse-Video-2.0-NW-按秒-720p`)* |
+| **SCAPI** *(основной, `¥0.10/с`)* | https://api.scapi.net/user/register?cps=FnxNbOaE | https://api.scapi.net/user/usercenter *(только **Account balance**, НЕ VIP!)* | https://api.scapi.net/user/key *(в `.env` **БЕЗ** слова `Bearer`!)* | https://api.scapi.net/doc/112 |
+| **Boyesir** *(резерв №1, `¥4.50` фикс)* | https://boyesir.com/register?aff=bWK6 | https://boyesir.com/wallet *(`Кошелек`: Alipay / WeChat / код)* | https://boyesir.com/keys *(группа **`default (1x)`**)* | https://boyesir.com/pricing *(`lec-mvd-muse-video-2`)* |
+| **IOOAI** *(резерв №2, `¥0.10/с`, free upload)* | https://console.iooai.cn/register?aff=7rGC *(пароль `8–20` симв.)* | 1) Купить код: https://console.iooai.cn/purchase<br>2) Ввести код: https://console.iooai.cn/wallet | https://console.iooai.cn/keys *(группа **`default (1x)`**)* | https://console.iooai.cn/pricing *(`muse-Video-2.0-NW-按秒-720p`)* |
 
 > **КРИТИЧЕСКИ ВАЖНО ПРО КОД НА ПОЧТУ:** при нажатии кнопки отправки кода подтверждения (`Send code` в SCAPI, а также при подтверждении почты в Boyesir / IOOAI) на вашу почту приходит письмо с 6-значным кодом. **Обязательно сразу открывайте папку «СПАМ»** — 90% писем от китайских API-шлюзов падают именно в «Спам», и вводить этот код нужно **ДО** решения картинки-капчи!
 

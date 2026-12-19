@@ -24,17 +24,17 @@ curl -L https://github.com/PavelDumbrao/muse2-ai-montage-kit/archive/refs/heads/
 > **Главное правило при регистрации:** когда сервис отправляет код подтверждения на почту (в **SCAPI** — кнопка `Send code`, а также в **Boyesir / IOOAI**, если включено поле Email), **сразу проверяйте папку «СПАМ»** — письмо с 6-значным кодом почти всегда падает туда! Вводите код из письма **ДО** решения капчи.
 
 1. **SCAPI (`¥0.10/с`, 4–30 с, основной шлюз):**
-   - Регистрация (ввести почту → `Send code` → **код из письма / папки СПАМ до капчи** → короткий пароль 8–12 букв/цифр без дефисов): https://api.scapi.net/user/register?lang=en-US
+   - Регистрация (ввести почту → `Send code` → **код из письма / папки СПАМ до капчи** → короткий пароль 8–12 букв/цифр без дефисов): https://api.scapi.net/user/register?cps=FnxNbOaE
    - Вход в кабинет: https://api.scapi.net/user/login?lang=en-US
    - Пополнение именно **`Account balance`** на `¥30–100` *(НЕ покупать VIP!)*: https://api.scapi.net/user/usercenter
    - Получение API-ключа (`Key Management`, в `.env` без слова `Bearer`!): https://api.scapi.net/user/key
 2. **Boyesir (`¥4.50` фикс, 4–20 с, русский интерфейс — главный резерв):**
-   - Регистрация (на русском; если попросит код на почту — проверить Входящие и СПАМ): https://boyesir.com/sign-up
+   - Регистрация (на русском; если попросит код на почту — проверить Входящие и СПАМ): https://boyesir.com/register?aff=bWK6
    - Пополнение (`Кошелек` — Alipay / WeChat QR или код → `Обменять квоту`): https://boyesir.com/wallet
    - Создание API-ключа (`+ Создать ключ API` → группа **`default (1x)`**): https://boyesir.com/keys
    - Витрина моделей (`lec-mvd-muse-video-2`): https://boyesir.com/pricing
-3. **IOOAI (4–20 с, бесплатный upload без GitHub + авто-резолв живого slug):**
-   - Регистрация (пароль строго `8–20` символов; если попросит код на почту — проверить СПАМ): https://console.iooai.cn/sign-up
+3. **IOOAI (`¥0.10/с`, 4–20 с, бесплатный upload без GitHub + авто-резолв живого slug):**
+   - Регистрация (пароль строго `8–20` символов; если попросит код на почту — проверить СПАМ): https://console.iooai.cn/register?aff=7rGC
    - Шаг 1 пополнения — купить код активации (`Purchase center`, `¥30–50`): https://console.iooai.cn/purchase
    - Шаг 2 пополнения — активировать код (`Wallet & redemption` → `ЕСТЬ КОД?` → `Обменять квоту`): https://console.iooai.cn/wallet
    - Создание API-ключа (`+ Создать ключ API` → группа **`default (1x)`**): https://console.iooai.cn/keys
