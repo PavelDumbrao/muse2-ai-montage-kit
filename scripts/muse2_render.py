@@ -406,6 +406,60 @@ def cleanup_github_assets(repo: str, uploaded: list[tuple[str, str]], make_priva
         print(f"[github] Repo {repo} switched back to private.", flush=True)
 
 
+def upload_no_github(path: pathlib.Path) -> str:
+    """Zero-GitHub, zero-registration temporary direct HTTPS uploader for SCAPI.
+    - Images (.jpg/.jpeg/.png/.webp): freeimage.host -> Cloudflare CDN direct URL (https://iili.io/...).
+    - Audio/Video (.mp3/.wav/.mp4) or image fallback: filebin.net -> direct presigned S3 URL (15 min TTL).
+    """
+    ext = path.suffix.lower()
+    if ext in {".jpg", ".jpeg", ".png", ".webp"}:
+        try:
+            p = subprocess.run(
+                [
+                    "curl", "-sS", "--max-time", "30", "-X", "POST",
+                    "https://freeimage.host/api/1/upload?key=6d207e02198a847aa98d0a2a901485a5&format=json",
+                    "-F", f"source=@{path}",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            d = json.loads(p.stdout)
+            url = (d.get("image") or {}).get("url")
+            if d.get("status_code") == 200 and url:
+                print(f"[no-github/freeimage] Uploaded {path.name} -> {url}", flush=True)
+                return url
+        except Exception as e:
+            print(f"[no-github/freeimage] fallback to filebin ({e})", flush=True)
+
+    mime_map = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+        ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4",
+    }
+    mime = mime_map.get(ext, "application/octet-stream")
+    bin_id = f"muse2{int(time.time())}{os.getpid()}"
+    safe_name = f"asset{ext or '.bin'}"
+    bin_url = f"https://filebin.net/{bin_id}/{safe_name}"
+    subprocess.run(
+        [
+            "curl", "-sS", "--max-time", "60", "-X", "POST",
+            "--data-binary", f"@{path}",
+            "-H", f"Content-Type: {mime}",
+            bin_url,
+        ],
+        capture_output=True, text=True, check=True,
+    )
+    time.sleep(1.5)
+    for _ in range(4):
+        hdr = subprocess.run(["curl", "-sI", "--max-time", "15", bin_url], capture_output=True, text=True)
+        for line in hdr.stdout.splitlines():
+            if line.lower().startswith("location:"):
+                s3_url = line.split(":", 1)[1].strip()
+                if s3_url.startswith("http"):
+                    print(f"[no-github/filebin] Uploaded {path.name} -> {s3_url[:80]}...", flush=True)
+                    return s3_url
+        time.sleep(1.5)
+    raise RuntimeError(f"Zero-GitHub upload failed for {path.name} (freeimage.host & filebin.net).")
+
+
 def run_scapi(args, env, prompt, out_dir, led_path):
     key = env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", "")
     if not key:
@@ -414,17 +468,24 @@ def run_scapi(args, env, prompt, out_dir, led_path):
     led = json.loads(led_path.read_text()) if led_path.exists() else {}
     uploaded_gh: list[tuple[str, str]] = []
     gh_repo: str | None = None
+    force_no_gh = bool(env.get("SCAPI_NO_GITHUB") == "1" or getattr(args, "no_github", False))
 
     def ensure_url(local_path: str | None, direct_url: str | None, slot: str) -> str | None:
-        nonlocal gh_repo
+        nonlocal gh_repo, force_no_gh
         if direct_url:
             return direct_url
         if not local_path:
             return None
         lp = pathlib.Path(local_path).expanduser().resolve()
-        if gh_repo is None:
-            gh_repo = _resolve_github_repo(args.github_repo or env.get("GITHUB_ASSETS_REPO"))
-            _ensure_github_public_repo(gh_repo)
+        if not force_no_gh and gh_repo is None:
+            try:
+                gh_repo = _resolve_github_repo(args.github_repo or env.get("GITHUB_ASSETS_REPO"))
+                _ensure_github_public_repo(gh_repo)
+            except Exception as e:
+                print(f"[scapi] GitHub CLI unavailable ({e}) -> switching automatically to zero-GitHub uploader!", flush=True)
+                force_no_gh = True
+        if force_no_gh:
+            return upload_no_github(lp)
         rel = f"tmp/{args.name}_{int(time.time())}_{slot}{lp.suffix.lower()}"
         url, sha = upload_github_raw(lp, gh_repo, rel, proxy=proxy)
         uploaded_gh.append((rel, sha))
@@ -664,6 +725,7 @@ def main():
     ap.add_argument("--first-frame-url", help="SCAPI optional hosted HTTPS URL for first_frame")
     ap.add_argument("--last-frame-url", help="SCAPI optional hosted HTTPS URL for last_frame")
     ap.add_argument("--github-repo", help="GitHub repo (owner/name) for SCAPI auto-upload via raw.githubusercontent.com (default: <gh-user>/muse2-assets)")
+    ap.add_argument("--no-github", action="store_true", help="Skip GitHub completely and upload local files via freeimage.host (images) + filebin.net (audio/video)")
     ap.add_argument("--keep-github-files", action="store_true", help="Do not delete temporary files from GitHub repo after SCAPI finishes")
     ap.add_argument("--github-private-after", action="store_true", help="Switch GitHub assets repo back to private after SCAPI finishes")
     ap.add_argument("--proxy", help="Optional HTTP proxy for SCAPI (or set SCAPI_PROXY in .env, e.g. http://127.0.0.1:7897)")
