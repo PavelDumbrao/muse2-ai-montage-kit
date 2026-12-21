@@ -1,7 +1,8 @@
-# Гайд по провайдерам для Meta Muse Video 2: SCAPI (№1) → Boyesir (№2) → IOOAI (№3)
+# Гайд по провайдерам для Meta Muse Video 2: BeatAPI (№1) → SCAPI (№2) → Boyesir (№3) → IOOAI (№4)
 
-В скилле встроены **три проверенных китайских шлюза** — в **10 раз дешевле** западных тарифов `$0.08–$0.20/с`.
-**Режим загрузки БЕЗ GitHub (`SCAPI_NO_GITHUB=1`) включён по умолчанию** — не нужен ни аккаунт GitHub, ни `gh` CLI, ни свой VPS!
+> **v3 (21.12.2026):** главным провайдером по умолчанию стал **BeatAPI** (`$0.01/с` ≈ 8 ₽/10 с, оплата рублями/СБП/МИР/Т-Банк/ЮMoney, без китайских иероглифов, нативный `POST /v1/files`, баланс `GET /v1/usage?period=7d`, 100% автовозврат). Регистрация: **https://beatapi.io/sign-up?aff=XXkM**. Подробный гайд по связке **BeatAPI + FlowAPI + ElevenLabs STS + монтаж**: [`docs/beatapi-flowapi-montage.md`](beatapi-flowapi-montage.md).
+
+Ниже также сохранены **три резервных китайских шлюза** — на случай, если вам понадобится failover (`BeatAPI → SCAPI → Boyesir → IOOAI`).
 
 > **Нужна пошаговая инструкция со всеми кнопками (компьютер + телефон)?** Открой [`docs/registration-step-by-step.md`](registration-step-by-step.md).
 

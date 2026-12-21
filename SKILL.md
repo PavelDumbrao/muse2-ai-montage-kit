@@ -1,6 +1,6 @@
 ---
 name: muse2-ai-montage
-description: "Полноценный конвейер создания вертикальных Reels/Shorts (9:16) и горизонтальных видео (16:9) длительностью 4–30 секунд с нативным AI-монтажом, живым движением героя и кино-VFX в одной генерации на базе Meta Muse Video 2 через SCAPI (№1, ¥0.10/с, 4–30 с, 1:1 звук @Audio1, автозагрузка через ваш GitHub Raw), а также запасные фикс-шлюзы IOOAI (¥2.50) и Boyesir (¥4.50). Работает с любым ИИ-агентом (Claude Code, Antigravity, Codex, Cursor, OpenCode и др.) без ручной сборки в After Effects / Remotion. Use when пользователь просит сделать рилс/шортс из фото и голоса, добавить монтажные переходы, ротоскопинг текста за спиной, сплит-скрин, PiP, кириллические титры, смену локаций и одежды в движении или VFX-ролик через Muse 2 / SCAPI / IOOAI / Boyesir."
+description: "Полноценный конвейер создания, озвучки (ElevenLabs STS 48 kHz) и авто-монтажа вертикальных Reels/Shorts (9:16) и горизонтальных видео (16:9) длительностью 4–30 секунд: BeatAPI Meta Muse Video 2 (№1, $0.01/с ≈ 8 ₽/10 с, оплата рублями/СБП, нативный POST /v1/files, баланс GET /v1/usage?period=7d) + бесплатный FlowAPI и Nano Banana 3 (люди/портреты) + резервные шлюзы SCAPI, Boyesir и IOOAI. Работает с любым ИИ-агентом без After Effects и без GitHub."
 ---
 
 # Muse Video 2: нативный AI-монтаж, экшен и VFX из 1 фото (+ текст или голос)
@@ -12,9 +12,20 @@ description: "Полноценный конвейер создания верт�
 
 ---
 
-## ⭐ КРИТИЧЕСКИ ВАЖНО: Выбор провайдера и режима звука (прочитай до старта!)
+## ⭐ КРИТИЧЕСКИ ВАЖНО (v3, 21.12.2026): Провайдер №1 — BeatAPI + FlowAPI + ElevenLabs STS
 
-1. **Провайдер №1 (ОСНОВНОЙ): SCAPI (`--provider scapi`, `¥0.10/с`, `4–30 с`)**
+> **Подробный гайд:** [`docs/beatapi-flowapi-montage.md`](docs/beatapi-flowapi-montage.md)
+
+0. **Провайдер №1 (ОСНОВНОЙ): BeatAPI (`--provider beatapi`, `$0.01/с` ≈ 8 ₽ за 10 с, `4–30 с`, оплата рублями/СБП!)**
+   - Регистрация: **https://beatapi.io/sign-up?aff=XXkM** (карты РФ, СБП, SberPay, Т-Банк, ЮMoney — **без китайских иероглифов и GFW**).
+   - Нативная загрузка файлов `POST https://api.beatapi.io/v1/files` (явный MIME: `image/jpeg`, `video/mp4`, `audio/wav`).
+   - Проверка баланса: **`GET https://api.beatapi.io/v1/usage?period=7d`** (`data.credit_balance`; пути `/v1/balance` и `/v1/account/balance` дают `404`!).
+   - Поддерживает `reference_images`, `reference_videos`, `task_type: "edit" | "extend"` (`duration` при `extend` = длина НОВОГО продолжения!), `100%` автовозврат при ошибке.
+   - **Связка с бесплатным контуром (Antigravity):** люди и портреты — строго **Nano Banana 3** (`0 ₽`); черновые B-roll/фоны — **FlowAPI / Omni 1.2 Flash** (`0 ₽`); предметка/локации **без людей** — `BeatAPI mj-v9 hd` (`$0.085` за 4 кадра 2K).
+   - **Голос 1-в-1 (Speech-to-Speech):** подавать **фото + дословную русскую речь в промпте БЕЗ `@Audio1` на входе** → после рендера `--polish-vc2` (**ElevenLabs `eleven_voice_changer_v2`, 48 kHz**, MCP: `https://api.elevenlabs.io/v1/mcp`).
+   - **Порядок `--provider auto`:** `BeatAPI → SCAPI → Boyesir → IOOAI`.
+
+1. **Резерв №2: SCAPI (`--provider scapi`, `¥0.10/с`, `4–30 с`)**
    - В **2–3× быстрее** (`5 с` ≈ 1.5 мин, `10 с` ≈ 2 мин, `20 с` ≈ 3.5 мин, `30 с` ≈ 4.5 мин) и дешевле на всех длинах (`10 с = ¥1.00`, `20 с = ¥2.00`, **`30 с = ¥3.00`**).
    - **Киллер-фича звука (проверено до 20 с!):** на готовом аудио `@Audio1` SCAPI сохраняет **ваш исходный голос чисто без заиканий даже на плотной 20-секундной русской речи (`corr = 0.938–1.000`, `48 kHz`)** — `ElevenLabs Voice Changer v2` не требуется!
    - **Встроенный клон голоса и озвучка прямо в том же SCAPI (без ElevenLabs!):** `scripts/scapi_voice.py clone` (`¥6` разово, автозакрепление двумя синтезами) + `scripts/scapi_voice.py tts` (`MiniMax speech-2.8-hd`, `¥0.0006/симв` ≈ **1 ₽ за 10 с** с `language_boost: "Russian"`). Ссылка `audio_url` от MiniMax CDN подаётся в `muse2_render.py --audio-url` **напрямую** — даже на GitHub аудио заливать не надо!

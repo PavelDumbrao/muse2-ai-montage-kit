@@ -298,7 +298,34 @@ def main() -> int:
 
     live_providers = 0
 
-    # 3. SCAPI
+    # 2b. BeatAPI (PRIMARY №1 — RUB/SBP, native POST /v1/files, official balance GET /v1/usage?period=7d)
+    beat_key = (env.get("BEATAPI_API_KEY") or "").strip()
+    if is_placeholder(beat_key):
+        add("BeatAPI (№1, $0.01/s, СБП/РФ)", "WARN", "BEATAPI_API_KEY не задан", "Регистрация и пополнение в рублях: https://beatapi.io/sign-up?aff=XXkM -> API Keys -> вставьте BEATAPI_API_KEY в .env.")
+    else:
+        st, j, err = http_json(
+            "https://api.beatapi.io/v1/usage?period=7d",
+            {"Authorization": f"Bearer {beat_key}", "Connection": "close"},
+            proxy=proxy,
+        )
+        if err:
+            add("BeatAPI (№1, $0.01/s, СБП/РФ)", "FAIL", f"network/TLS error ({err[:140]})", "Проверьте интернет или прокси до https://api.beatapi.io.")
+        elif st == 200 and isinstance(j, dict):
+            d = j.get("data") if isinstance(j.get("data"), dict) else j
+            bal = float(d.get("credit_balance") or 0.0)
+            used7 = float(d.get("credits_settled") or 0.0)
+            tasks7 = int(d.get("total_tasks") or 0)
+            live_providers += 1
+            add(
+                "BeatAPI (№1, $0.01/s, СБП/РФ)",
+                "OK" if bal >= 0.5 else "WARN",
+                f"{mask_key(beat_key)} | balance=${bal:.2f} | 7d=${used7:.2f} ({tasks7} tasks)",
+                "" if bal >= 0.5 else "Баланс низкий — пополните рублями/СБП на https://beatapi.io/dashboard/billing.",
+            )
+        else:
+            add("BeatAPI (№1, $0.01/s, СБП/РФ)", "FAIL", f"HTTP {st}: {str(j)[:140]}", "Проверьте BEATAPI_API_KEY на https://beatapi.io/dashboard/apikeys.")
+
+    # 3. SCAPI (№2 reserve)
     scapi_raw = (env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY") or "").strip()
     if is_placeholder(scapi_raw):
         add("SCAPI (№1, ¥0.10/s)", "WARN", "SCAPI_API_KEY не задан", "Кабинет: https://api.scapi.net -> Sign Up -> Account balance (НЕ VIP!) -> Console -> Key Management.")
@@ -424,12 +451,12 @@ def main() -> int:
                 print(f"       -> {c['hint']}")
         print("-" * 50)
         if deps_ok and live_providers > 0:
-            print(f"ИТОГ: ГОТОВО К РАБОТЕ! Доступно живых провайдеров Muse 2: {live_providers}/3 (порядок auto: SCAPI -> Boyesir -> IOOAI).")
-            print("Следующий шаг: python3 scripts/muse2_render.py --provider auto --image me.jpg --prompt-file prompt.txt --dry-run")
+            print(f"ИТОГ: ГОТОВО К РАБОТЕ! Доступно живых провайдеров Muse 2: {live_providers}/4 (приоритет auto: BeatAPI -> SCAPI -> Boyesir -> IOOAI).")
+            print("Следующий шаг: python3 scripts/muse2_render.py --provider beatapi --image me.jpg --prompt-file prompt.txt --dry-run")
         else:
             print("ИТОГ: ЕСТЬ ПРОБЛЕМЫ. Исправьте пункты [FAIL]/[WARN] выше и запустите `python3 scripts/doctor.py` снова.")
             if not has_fail and live_providers == 0:
-                print("Подсказка: вставьте хотя бы один ключ в `.env` (см. docs/registration-step-by-step.md).")
+                print("Подсказка: добавьте BEATAPI_API_KEY в `.env` (https://beatapi.io/sign-up?aff=XXkM) — оплата в рублях/СБП.")
 
     return 0 if (deps_ok and live_providers > 0) else 1
 

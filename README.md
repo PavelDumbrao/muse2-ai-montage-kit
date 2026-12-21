@@ -1,44 +1,41 @@
-# Muse Video 2: AI-монтаж, движение и кино-VFX под ключ (скилл для учеников)
+# Muse Video 2 + FlowAPI + ElevenLabs STS + Авто-монтаж (v3 — теперь на BeatAPI с оплатой в рублях!)
 
-Этот пакет научит **любого вашего ИИ-агента** (Claude Code, Antigravity, Codex, Cursor, OpenCode, OpenClaw и др.) создавать из **1 фотографии + голоса или текста** готовые Reels/Shorts (`9:16`) и горизонтальные ролики (`16:9`) на **4–30 секунд** с нативным монтажом, живым движением и VFX-эффектами **от 6 ₽ за 5 с до 37 ₽ за 30 с** — **без After Effects, без VPS и БЕЗ аккаунта GitHub!**
+Этот пакет научит **любого вашего ИИ-агента** (Antigravity, Claude Code, Codex, Cursor, OpenCode, OpenClaw и др.) делать **под ключ**:
+- **Создание видео** (`9:16` / `16:9`, `4–30 с`) на **BeatAPI Meta Muse Video 2** (`$0.01/с` ≈ **8 ₽ / 10 с**, оплата **СБП / карты РФ / SberPay / Т-Банк / ЮMoney**, **без китайских иероглифов и без GitHub**) + бесплатные черновики/B-roll через **FlowAPI** и портреты в **Nano Banana 3** (`0 ₽`);
+- **Свой настоящий голос 1-в-1** через **ElevenLabs MCP / `eleven_voice_changer_v2` (48 kHz)**;
+- **Видеообработку и авто-монтаж** (склейки, паузы, `-14 LUFS`, 35+ монтажных приёмов, гибридный ритм, QA-листы `2 fps` / `8 fps`).
 
 ---
 
-## ⚡ Ультра-короткий непробиваемый старт (просто скопируй агенту!)
+## ⚡ Ультра-короткий старт (просто скопируй агенту!)
 
 ```text
-Скачай и установи скилл БЕЗ GitHub:
+Скачай и установи обновлённый скилл (v3 — BeatAPI + FlowAPI + ElevenLabs STS + монтаж):
 curl -L https://github.com/PavelDumbrao/muse2-ai-montage-kit/archive/refs/heads/main.zip -o muse2-kit.zip && unzip -o muse2-kit.zip
-Прочитай SKILL.md и docs/registration-step-by-step.md. НЕ требуй GitHub (режим zero-GitHub уже включён по умолчанию!).
-Запусти python3 scripts/doctor.py, скажи по пунктам чего не хватает (и куда вставить мои ключи SCAPI / Boyesir / IOOAI / ElevenLabs в .env).
-Модель видео НЕ подменять (только Muse Video 2, failover строго SCAPI -> Boyesir -> IOOAI). После проверки помоги мне сделать первый ролик!
+Прочитай SKILL.md и docs/beatapi-flowapi-montage.md. НЕ требуй GitHub.
+Запусти python3 scripts/doctor.py и скажи по пунктам, что готово и куда вставить BEATAPI_API_KEY (и при желании ELEVENLABS_API_KEY / ELEVENLABS_VOICE_ID) в .env.
+По умолчанию используй BeatAPI (model:muse-video-2, оплата в рублях/СБП), баланс проверяй через GET /v1/usage?period=7d. После проверки помоги собрать мой первый ролик под ключ!
 ```
 
-> **Где взять ключи за 5 минут (со всеми кнопками на компьютере и телефоне):** [`docs/registration-step-by-step.md`](docs/registration-step-by-step.md)
-> **Важно:** в **Antigravity** включи справа (замочек) режим **`Turbo`**, в **Claude Code** — **«Разрешить все»**, чтобы агент не зависал на вопросах.
+> **Главный гайд v3 (BeatAPI + FlowAPI + ElevenLabs STS + монтаж):** [`docs/beatapi-flowapi-montage.md`](docs/beatapi-flowapi-montage.md)
+> **Резервные китайские шлюзы (если понадобятся):** [`docs/registration-step-by-step.md`](docs/registration-step-by-step.md)
+> **Важно:** в **Antigravity** включи справа режим **`Turbo`**, в **Claude Code** — **«Разрешить все»**, чтобы агент не зависал на вопросах.
 
 ---
 
-## 🔗 Все прямые ссылки на регистрацию, пополнение и API-ключи
+## 🔗 Быстрые ссылки (главный шлюз №1 — BeatAPI!)
 
-> **Главное правило при регистрации:** когда сервис отправляет код подтверждения на почту (в **SCAPI** — кнопка `Send code`, а также в **Boyesir / IOOAI**, если включено поле Email), **сразу проверяйте папку «СПАМ»** — письмо с 6-значным кодом почти всегда падает туда! Вводите код из письма **ДО** решения капчи.
-
-1. **SCAPI (`¥0.10/с`, 4–30 с, основной шлюз):**
-   - Регистрация (ввести почту → `Send code` → **код из письма / папки СПАМ до капчи** → короткий пароль 8–12 букв/цифр без дефисов): https://api.scapi.net/user/register?cps=FnxNbOaE
-   - Вход в кабинет: https://api.scapi.net/user/login?lang=en-US
-   - Пополнение именно **`Account balance`** на `¥30–100` *(НЕ покупать VIP!)*: https://api.scapi.net/user/usercenter
-   - Получение API-ключа (`Key Management`, в `.env` без слова `Bearer`!): https://api.scapi.net/user/key
-2. **Boyesir (`¥4.50` фикс, 4–20 с, русский интерфейс — главный резерв):**
-   - Регистрация (на русском; если попросит код на почту — проверить Входящие и СПАМ): https://boyesir.com/register?aff=bWK6
-   - Пополнение (`Кошелек` — Alipay / WeChat QR или код → `Обменять квоту`): https://boyesir.com/wallet
-   - Создание API-ключа (`+ Создать ключ API` → группа **`default (1x)`**): https://boyesir.com/keys
-   - Витрина моделей (`lec-mvd-muse-video-2`): https://boyesir.com/pricing
-3. **IOOAI (`¥0.10/с`, 4–20 с, бесплатный upload без GitHub + авто-резолв живого slug):**
-   - Регистрация (пароль строго `8–20` символов; если попросит код на почту — проверить СПАМ): https://console.iooai.cn/register?aff=7rGC
-   - Шаг 1 пополнения — купить код активации (`Purchase center`, `¥30–50`): https://console.iooai.cn/purchase
-   - Шаг 2 пополнения — активировать код (`Wallet & redemption` → `ЕСТЬ КОД?` → `Обменять квоту`): https://console.iooai.cn/wallet
-   - Создание API-ключа (`+ Создать ключ API` → группа **`default (1x)`**): https://console.iooai.cn/keys
-   - Витрина моделей (`muse-Video-2.0-NW-按秒-720p`): https://console.iooai.cn/pricing
+1. **🥇 BeatAPI (`$0.01/с` ≈ 8 ₽ за 10 с, 4–30 с, БЕЗ китайских иероглифов, оплата в рублях!):**
+   - Регистрация и пополнение (карты РФ, **СБП**, SberPay, Т-Банк, ЮMoney): **https://beatapi.io/sign-up?aff=XXkM**
+   - API-ключи (`API Keys` → вставить в `BEATAPI_API_KEY`): https://beatapi.io/dashboard/apikeys
+   - Баланс через API: `GET https://api.beatapi.io/v1/usage?period=7d` (`data.credit_balance`)
+   - Бонус по тому же ключу: `muse-image-2` (`$0.008`/фото), `mj-v9 hd` (`$0.085` за 4 кадра 2K **только локации/предметка БЕЗ людей**), нативная загрузка `POST /v1/files`, бесшовный `extend` и **100% автовозврат** при ошибке.
+2. **ElevenLabs (свой настоящий голос 1-в-1 через MCP и Speech-to-Speech):**
+   - Сайт: https://elevenlabs.io · MCP-адрес: `https://api.elevenlabs.io/v1/mcp` (`Connect MCP → Other MCP Client`).
+3. **Резервные шлюзы (по желанию, авто-failover `BeatAPI → SCAPI → Boyesir → IOOAI`):**
+   - **SCAPI** (`¥0.10/с`): https://api.scapi.net/user/register?cps=FnxNbOaE (`Account balance`, БЕЗ VIP, ключ БЕЗ `Bearer `)
+   - **Boyesir** (`¥4.50` фикс): https://boyesir.com/register?aff=bWK6 (`default 1x`)
+   - **IOOAI** (`¥0.10/с`): https://console.iooai.cn/register?aff=7rGC (`default 1x`)
 
 ---
 
@@ -48,23 +45,19 @@ curl -L https://github.com/PavelDumbrao/muse2-ai-montage-kit/archive/refs/heads/
 2. **`python3` (3.9+) и `ffmpeg`** *(внешние Python-библиотеки не нужны, `gh` CLI НЕ нужен!)*:
    - macOS: `brew install ffmpeg`
    - Windows: `winget install Gyan.FFmpeg`
-3. **Провайдеры Muse Video 2 (авто-порядок failover: `SCAPI → Boyesir → IOOAI`):**
-   - **№1 SCAPI** (`¥0.10/с`, 4–30 с, `1:1` звук `@Audio1`, `first_frame → last_frame`): https://api.scapi.net → **Account balance** *(НЕ VIP!)* → `Console → Key Management` *(ключ БЕЗ `Bearer `!)*.
-   - **№2 Boyesir** (`¥4.50` фикс, 4–20 с — главный резерв при очередях SCAPI!): https://boyesir.com → RU язык → `Кошелек` → ключ `default 1x` (`lec-mvd-muse-video-2`).
-   - **№3 IOOAI** (встроенный бесплатный upload, 4–20 с, авто-резолв живого slug `muse-Video-2.0*`): https://console.iooai.cn → RU язык → `Wallet & redemption` → ключ `default 1x`.
-4. **Проверка за 10 секунд:** `python3 scripts/doctor.py` (сам проверит `ffmpeg`, ключи без их вывода, живую доступность всех 3 шлюзов, актуальный `muse-Video-2.0*` slug и тест zero-GitHub загрузки `freeimage.host` / `filebin.net`).
-5. **Опционально — ElevenLabs** (№1 по качеству голоса и `0 мс` липсинка): https://elevenlabs.io (free или Starter `$5/мес`). Для SCAPI с готовым голосом `@Audio1` не обязателен!
+3. **Провайдеры Muse Video 2 (авто-порядок failover: `BeatAPI → SCAPI → Boyesir → IOOAI`):**
+   - **№1 BeatAPI** (`$0.01/с` ≈ 8 ₽/10 с, 4–30 с, **СБП / карты РФ / SberPay / Т-Банк / ЮMoney**, нативный `POST /v1/files`, бесшовный `extend`, автовозврат): https://beatapi.io/sign-up?aff=XXkM
+   - **Резерв №2–4:** SCAPI (`¥0.10/с`), Boyesir (`¥4.50` фикс), IOOAI (`¥0.10/с`).
+4. **Проверка за 10 секунд:** `python3 scripts/doctor.py` (проверит `ffmpeg`, ключи без их вывода, **живой баланс BeatAPI через `GET /v1/usage?period=7d`**, резервные шлюзы и загрузки).
+5. **ElevenLabs** (свой настоящий голос 1-в-1 через MCP и `eleven_voice_changer_v2` 48 kHz): https://elevenlabs.io (free тест или Starter с клонированием).
 
 ---
 
-## Как устроен авто-режим «дуракоустойчивости» (v2 от 19.12.2026)
+## Как устроен авто-режим «дуракоустойчивости» (v3 от 21.12.2026)
 
-- **Zero-GitHub по умолчанию (`SCAPI_NO_GITHUB=1`):** фото автоматически грузятся через `freeimage.host → iili.io` (Cloudflare CDN), аудио/видео — через `filebin.net → S3 Location:`. ZIP-установка одной командой.
-- **Preflight `Content-Type` до списания денег:** скрипт сам блокирует `text/html` ссылки (`tmpfiles.org`, `qu.ax`, `temp.sh`) ДО платного `POST`.
-- **Авто-резолв живого slug IOOAI:** больше никаких `HTTP 404 model_not_found` — `muse2_render.py` и `doctor.py` сами читают `GET https://api.iooai.cn/v1/models`.
-- **Авто-детектор кириллицы на Boyesir:** сразу предупреждает про ошибку переводчика `外语提示词翻译服务暂时不可用` и подсказывает обход (`100% EN` промпт + русский `@Audio1 ≤ 10 с`), а при сбое перекидывает в IOOAI.
-- **Failover `SCAPI → Boyesir → IOOAI` + защита от зависания `status=0` (> 8 мин):** печатает заметное предупреждение, сохраняет исходный `scapi_stalled_task_id` в `.ledger.json` и переключается на Boyesir → IOOAI.
-- **Авто-срезка случайного `Bearer `** в `SCAPI_API_KEY`.
+- **BeatAPI №1 по умолчанию (`DEFAULT_PROVIDER=beatapi`):** без китайских иероглифов, оплата в рублях, нативная загрузка `POST /v1/files` с явным MIME, ретраи `Connection: close` (6×) и живой баланс `GET /v1/usage?period=7d`.
+- **Гибрид `FlowAPI` + `BeatAPI Muse 2` + `Nano Banana 3`:** бесплатные черновики и портреты людей — внутри Antigravity (`0 ₽`), финальные живые сцены, VFX, V2V и `extend` — на BeatAPI Muse 2.
+- **Авто-порядок `BeatAPI → SCAPI → Boyesir → IOOAI`:** плюс защита от зависаний SCAPI (`status=0` > 8 мин), preflight `Content-Type` и авто-резолв живого slug IOOAI.
 
 ---
 
@@ -88,7 +81,8 @@ curl -L https://github.com/PavelDumbrao/muse2-ai-montage-kit/archive/refs/heads/
 ## Структура пакета
 - `SKILL.md` — главный регламент для вашего агента (все грабли и обходы от 19.12.2026).
 - `.env.example` — шаблон ключей (`SCAPI_NO_GITHUB=1`, `DEFAULT_PROVIDER=auto`, без секретов).
-- `docs/registration-step-by-step.md` — **подробный пошаговый гайд регистрации, пополнения и ключей SCAPI, Boyesir и IOOAI (десктоп + телефон)**.
+- `docs/beatapi-flowapi-montage.md` — **новый главный гайд v3: BeatAPI (СБП/рубли) + бесплатный FlowAPI + ElevenLabs STS + видеообработка и авто-монтаж**.
+- `docs/registration-step-by-step.md` — пошаговый гайд регистрации резервных шлюзов SCAPI, Boyesir и IOOAI (десктоп + телефон).
 - `docs/provider-guide.md` — сравнение провайдеров, тарифы, failover `SCAPI → Boyesir → IOOAI` и диагностика.
 - `docs/montage-catalog.md` — каталог 35+ проверенных приёмов (монтаж, экшен, VFX).
 - `docs/prompt-examples.md` — 9 готовых шаблонов промптов (включая **Шаблон 7: 50/50 сплит `0 мс`** и **Шаблон 8: Astra 6.3 + Muse 2**).

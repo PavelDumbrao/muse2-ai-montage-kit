@@ -571,6 +571,151 @@ def upload_no_github(path: pathlib.Path, proxy: str | None = None) -> str:
     raise RuntimeError(f"Zero-GitHub upload failed for {path.name} (freeimage.host & filebin.net).")
 
 
+def upload_beatapi(path: pathlib.Path, token: str) -> str:
+    """Native BeatAPI file upload (POST /v1/files) with explicit MIME type."""
+    ext = path.suffix.lower()
+    mime_map = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+        ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".mov": "video/quicktime",
+    }
+    mime = mime_map.get(ext, "application/octet-stream")
+    last_err = None
+    for attempt in range(1, 4):
+        p = subprocess.run(
+            [
+                "curl", "-sS", "--http1.1", "--max-time", "180",
+                "-X", "POST", "https://api.beatapi.io/v1/files",
+                "-H", f"Authorization: Bearer {token}",
+                "-H", "Connection: close",
+                "-F", f"file=@{path};type={mime}",
+            ],
+            capture_output=True, text=True,
+        )
+        if p.returncode == 0 and p.stdout.strip().startswith("{"):
+            j = json.loads(p.stdout)
+            url = (
+                (j.get("data") or {}).get("url")
+                or j.get("url")
+                or ""
+            ).strip()
+            if url.startswith("http"):
+                print(f"[beatapi] Uploaded {path.name} -> {url}", flush=True)
+                return url
+            last_err = f"unexpected response: {p.stdout[:240]}"
+        else:
+            last_err = f"curl rc={p.returncode}: {p.stderr[:180]} {p.stdout[:180]}"
+        time.sleep(2 * attempt)
+    raise RuntimeError(f"BeatAPI upload failed for {path.name}: {last_err}")
+
+
+def beatapi_download(url: str, dest: pathlib.Path, proxy: str | None = None, retries: int = 6) -> None:
+    """Download media from media.beatapi.io with Connection: close and 6x retries."""
+    last_err = None
+    for att in range(1, retries + 1):
+        cmd = ["curl", "-sSL", "--http1.1", "--max-time", "180", "-H", "Connection: close", "-o", str(dest), url]
+        if proxy:
+            cmd += ["-x", proxy]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode == 0 and dest.exists() and dest.stat().st_size > 10000:
+            return
+        last_err = f"rc={p.returncode} size={dest.stat().st_size if dest.exists() else 0} err={p.stderr[:160]}"
+        time.sleep(2 * att)
+    raise RuntimeError(f"BeatAPI download failed after {retries} attempts: {last_err}")
+
+
+def run_beatapi(args, env, prompt, out_dir, led_path):
+    """Primary Muse Video 2 runner via BeatAPI ($0.01/s, 4-30s, native POST /v1/files, 100% auto-refund)."""
+    key = (env.get("BEATAPI_API_KEY") or "").strip()
+    if not key:
+        return "NO_KEY", {}
+    proxy = getattr(args, "proxy", None) or env.get("SCAPI_PROXY") or None
+    led = json.loads(led_path.read_text()) if led_path.exists() else {}
+    has_audio = bool(args.audio or args.audio_url)
+    ref_video = getattr(args, "ref_video", None)
+    task_type = getattr(args, "task_type", "auto") or "auto"
+
+    if led.get("provider") == "beatapi" and led.get("task_id"):
+        tid = led["task_id"]
+        t0 = led.get("t0", time.time())
+        print(f"[beatapi] Resuming existing task {tid}", flush=True)
+    else:
+        img_urls = []
+        if args.image_url:
+            img_urls.append(args.image_url)
+        elif args.image:
+            img_urls.append(upload_beatapi(pathlib.Path(args.image), key))
+        aud_urls = []
+        if has_audio:
+            aud_urls.append(args.audio_url or upload_beatapi(pathlib.Path(args.audio), key))
+        vid_urls = []
+        if ref_video:
+            vid_urls.append(ref_video if ref_video.startswith("http") else upload_beatapi(pathlib.Path(ref_video), key))
+
+        inp: dict = {
+            "model": "muse-video-2",
+            "prompt": prompt,
+            "duration": int(args.seconds),
+            "aspect_ratio": args.ratio,
+            "generate_audio": True,
+        }
+        if img_urls:
+            inp["reference_images"] = img_urls
+        if vid_urls:
+            inp["reference_videos"] = vid_urls
+        if aud_urls:
+            inp["reference_audios"] = aud_urls
+        if task_type != "auto":
+            inp["task_type"] = task_type
+
+        body = {"reference": "model:muse-video-2", "input": inp}
+        code, j = curl_json("POST", "https://api.beatapi.io/v1/capabilities/run", key, body=body, timeout=120, retries=3)
+        data = j.get("data") if isinstance(j.get("data"), dict) else j
+        tid = data.get("task_id") or data.get("id") or ""
+        t0 = time.time()
+        led = {"provider": "beatapi", "model": "muse-video-2", "name": args.name, "task_id": tid, "t0": t0, "http": code, "submit": j}
+        led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
+        if code in (402,) or "insufficient" in json.dumps(j, ensure_ascii=False).lower() or "balance" in json.dumps(j, ensure_ascii=False).lower():
+            return "QUOTA_EXCEEDED", led
+        if code not in (200, 201, 202) or not tid:
+            raise RuntimeError(f"BeatAPI submit failed: HTTP {code} {str(j)[:400]}")
+        print(f"[beatapi] Submitted task {tid} (est ${int(args.seconds)*0.01:.2f} / ~{int(args.seconds)*0.8:.0f} RUB)", flush=True)
+
+    last_msg = ""
+    while time.time() - t0 < 1200:
+        time.sleep(10)
+        code, j = curl_json("GET", f"https://api.beatapi.io/v1/tasks/{tid}", key, timeout=45, retries=3)
+        data = j.get("data") if isinstance(j.get("data"), dict) else j
+        st = str(data.get("status") or "").lower()
+        msg = f"{st}:{data.get('progress', '')}"
+        if msg != last_msg:
+            print(f"[beatapi] status={st} ({int(time.time() - t0)}s)", flush=True)
+            last_msg = msg
+        if st in ("failed", "error", "cancelled", "canceled"):
+            led.update({"state": "FAILED", "elapsed_s": round(time.time() - t0, 1), "final": data})
+            led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
+            return "FAILED", led
+        if st in ("succeeded", "completed", "success", "done"):
+            out_obj = data.get("output") if isinstance(data.get("output"), dict) else {}
+            url = out_obj.get("url") or ""
+            if not url and isinstance(out_obj.get("media"), list) and out_obj["media"]:
+                m0 = out_obj["media"][0]
+                url = m0.get("url", "") if isinstance(m0, dict) else str(m0)
+            if not url:
+                raise RuntimeError(f"BeatAPI succeeded without output url: {str(data)[:400]}")
+            raw_mp4 = out_dir / f"{args.name}_raw.mp4"
+            beatapi_download(url, raw_mp4, proxy=proxy, retries=6)
+            led.update({
+                "state": "DOWNLOADED",
+                "elapsed_s": round(time.time() - t0, 1),
+                "url": url,
+                "credits_settled": data.get("credits_settled"),
+                "raw_mp4": str(raw_mp4),
+            })
+            led_path.write_text(json.dumps(led, ensure_ascii=False, indent=2))
+            return "OK", led
+    raise RuntimeError("BeatAPI polling timed out after 1200s")
+
+
 def run_scapi(args, env, prompt, out_dir, led_path, allow_stall_failover: bool = False):
     key = normalize_scapi_key(env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY", ""))
     if not key:
@@ -877,8 +1022,10 @@ def run_boyesir(args, env, prompt, out_dir, led_path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Render Meta Muse Video 2 clips via SCAPI (¥0.10/s, 4-30s + GitHub Raw), IOOAI (¥2.50), or Boyesir (¥4.50).")
-    ap.add_argument("--provider", choices=["scapi", "iooai", "boyesir", "auto"], default=None, help="Provider (default from .env or scapi)")
+    ap = argparse.ArgumentParser(description="Render Meta Muse Video 2 clips via BeatAPI (№1, $0.01/s, RUB/SBP), SCAPI (¥0.10/s), Boyesir (¥4.50), or IOOAI (¥2.50).")
+    ap.add_argument("--provider", choices=["beatapi", "scapi", "iooai", "boyesir", "auto"], default=None, help="Provider (default from .env: beatapi or auto)")
+    ap.add_argument("--ref-video", help="Optional reference/source video path or URL (BeatAPI edit/extend)")
+    ap.add_argument("--task-type", choices=["auto", "reference", "edit", "extend"], default="auto", help="BeatAPI task_type (default: auto)")
     ap.add_argument("--env", help="Path to .env file")
     ap.add_argument("--image", help="Local path to portrait image (@Image1)")
     ap.add_argument("--audio", help="Optional local path to voice audio (@Audio1; SCAPI keeps 1:1 audio, IOOAI/Boyesir best <=10s)")
@@ -925,19 +1072,26 @@ def main():
     audio_dur = get_duration(pathlib.Path(args.audio)) if args.audio else (float(args.seconds or 10) if args.audio_url else None)
     eff_provider = provider
     if provider == "auto":
-        # Priority order: SCAPI -> Boyesir -> IOOAI
-        eff_provider = "scapi" if (env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY")) else ("boyesir" if env.get("BOYESIR_API_KEY") else "iooai")
-    max_sec = 30 if eff_provider == "scapi" else 20
+        # Priority order: BeatAPI -> SCAPI -> Boyesir -> IOOAI
+        eff_provider = (
+            "beatapi" if env.get("BEATAPI_API_KEY")
+            else ("scapi" if (env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY"))
+            else ("boyesir" if env.get("BOYESIR_API_KEY") else "iooai"))
+        )
+    max_sec = 30 if eff_provider in ("beatapi", "scapi") else 20
     if args.seconds == 0:
         args.seconds = min(max_sec, max(4, int(math.ceil(audio_dur)))) if audio_dur is not None else 15
 
-    warnings = validate_inputs(prompt, audio_dur, args.seconds, has_audio, provider=eff_provider, is_flf=is_flf)
+    warnings = validate_inputs(prompt, audio_dur, args.seconds, has_audio, provider=("scapi" if eff_provider == "beatapi" else eff_provider), is_flf=is_flf)
     mode_lbl = "first+last_frame" if is_flf else ("audio+image" if has_audio else "text-only+image")
     dur_lbl = f"audio={audio_dur:.2f}s" if audio_dur is not None else "no-audio"
-    est_cost = f"¥{args.seconds*0.10:.2f}" if eff_provider == "scapi" else ("¥4.50" if eff_provider == "boyesir" else "¥2.50/按秒")
-    upload_mode = "github-raw" if (args.use_github or env.get("SCAPI_NO_GITHUB", "1") == "0") and not args.no_github else "zero-github"
+    est_cost = (
+        f"${args.seconds*0.01:.2f} (~{args.seconds*0.8:.0f} ₽)" if eff_provider == "beatapi"
+        else (f"¥{args.seconds*0.10:.2f}" if eff_provider == "scapi" else ("¥4.50" if eff_provider == "boyesir" else "¥2.50/按秒"))
+    )
+    upload_mode = "beatapi-native" if eff_provider == "beatapi" else ("github-raw" if (args.use_github or env.get("SCAPI_NO_GITHUB", "1") == "0") and not args.no_github else "zero-github")
     print(f"Config: provider={provider} (effective={eff_provider}, est={est_cost}) | upload={upload_mode} | mode={mode_lbl} | seconds={args.seconds}s ({dur_lbl}) | ratio={args.ratio} | prompt_chars={len(prompt)}")
-    print(f"Keys present: SCAPI={bool(env.get('SCAPI_API_KEY') or env.get('SCAPI_KEY'))} | BOYESIR={bool(env.get('BOYESIR_API_KEY'))} | IOOAI={bool(env.get('IOOAI_API_KEY'))} | ELEVENLABS={bool(env.get('ELEVENLABS_API_KEY') and env.get('ELEVENLABS_VOICE_ID'))}")
+    print(f"Keys present: BEATAPI={bool(env.get('BEATAPI_API_KEY'))} | SCAPI={bool(env.get('SCAPI_API_KEY') or env.get('SCAPI_KEY'))} | BOYESIR={bool(env.get('BOYESIR_API_KEY'))} | IOOAI={bool(env.get('IOOAI_API_KEY'))} | ELEVENLABS={bool(env.get('ELEVENLABS_API_KEY') and env.get('ELEVENLABS_VOICE_ID'))}")
     for w in warnings:
         print(f"  WARNING: {w}")
 
@@ -965,22 +1119,32 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     led_path = out_dir / f"{args.name}.ledger.json"
 
-    if provider == "scapi":
+    if provider == "beatapi":
+        status, led = run_beatapi(args, env, prompt, out_dir, led_path)
+        if status == "NO_KEY":
+            raise RuntimeError("BEATAPI_API_KEY missing in .env! Register at https://beatapi.io/sign-up?aff=XXkM")
+        if status == "QUOTA_EXCEEDED":
+            raise RuntimeError("BeatAPI insufficient balance! Check GET /v1/usage?period=7d or top up in RUB/SBP at https://beatapi.io/dashboard/billing.")
+        if status != "OK":
+            raise RuntimeError(f"BeatAPI failed: status={status}")
+    elif provider == "scapi":
         status, led = run_scapi(args, env, prompt, out_dir, led_path, allow_stall_failover=False)
         if status == "QUOTA_EXCEEDED":
-            raise RuntimeError("SCAPI insufficient balance! Top up Account balance at https://api.scapi.net or rerun with --provider boyesir / iooai.")
+            raise RuntimeError("SCAPI insufficient balance! Top up Account balance at https://api.scapi.net or rerun with --provider beatapi / boyesir / iooai.")
     elif provider == "boyesir":
         status, led = run_boyesir(args, env, prompt, out_dir, led_path)
         if status == "QUOTA_EXCEEDED":
-            raise RuntimeError("Boyesir insufficient balance! Top up Кошелек at https://boyesir.com or rerun with --provider iooai.")
+            raise RuntimeError("Boyesir insufficient balance! Top up Кошелек at https://boyesir.com or rerun with --provider beatapi / iooai.")
         if status == "TRANSLATOR_ERROR":
-            raise RuntimeError("Boyesir translator error ('外语提示词翻译服务暂时不可用'). Rewrite prompt 100% in English + Russian @Audio1 (<=10s), or use --provider iooai / scapi.")
+            raise RuntimeError("Boyesir translator error ('外语提示词翻译服务暂时不可用'). Rewrite prompt 100% in English + Russian @Audio1 (<=10s), or use --provider beatapi / iooai / scapi.")
     elif provider == "iooai":
         status, led = run_iooai(args, env, prompt, out_dir, led_path)
         if status == "QUOTA_EXCEEDED":
-            raise RuntimeError("IOOAI insufficient quota! Top up Wallet & redemption at https://console.iooai.cn or rerun with --provider boyesir.")
-    else:  # auto: SCAPI -> Boyesir -> IOOAI
+            raise RuntimeError("IOOAI insufficient quota! Top up Wallet & redemption at https://console.iooai.cn or rerun with --provider beatapi / boyesir.")
+    else:  # auto: BeatAPI -> SCAPI -> Boyesir -> IOOAI
         chain = []
+        if env.get("BEATAPI_API_KEY"):
+            chain.append("beatapi")
         if env.get("SCAPI_API_KEY") or env.get("SCAPI_KEY"):
             chain.append("scapi")
         if env.get("BOYESIR_API_KEY"):
@@ -988,14 +1152,20 @@ def main():
         if env.get("IOOAI_API_KEY"):
             chain.append("iooai")
         if not chain:
-            raise RuntimeError("No provider API keys found in .env! Add SCAPI_API_KEY, BOYESIR_API_KEY, or IOOAI_API_KEY and run scripts/doctor.py.")
+            raise RuntimeError("No provider API keys found in .env! Add BEATAPI_API_KEY (recommended), SCAPI_API_KEY, BOYESIR_API_KEY, or IOOAI_API_KEY and run scripts/doctor.py.")
 
         led = None
         last_reason = None
         stalled_scapi_id = None
         for idx, prov in enumerate(chain):
             p_led = led_path if idx == 0 else out_dir / f"{args.name}.{prov}.ledger.json"
-            if prov == "scapi":
+            if prov == "beatapi":
+                status, led = run_beatapi(args, env, prompt, out_dir, p_led)
+                if status == "OK":
+                    break
+                last_reason = f"BeatAPI {status}"
+                print(f"[auto] {last_reason} -> failing over to next provider (chain={chain[idx+1:]})...", flush=True)
+            elif prov == "scapi":
                 status, led = run_scapi(args, env, prompt, out_dir, p_led, allow_stall_failover=(not args.no_stall_failover and len(chain) > 1))
                 if status == "OK":
                     break
